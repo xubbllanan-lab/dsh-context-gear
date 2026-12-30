@@ -1,0 +1,55 @@
+{
+  "name": "dsh-context-gear",
+  "version": "0.2.0",
+  "description": "Session-scoped context window switch (300K/600K/1M) with Auto pressure tuning and overflow step-down for DeepSeek Harness, compatible with dsh-claude-style.",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "screenshots.json"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "context-window",
+    "compaction",
+    "dsh-claude-style"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xubbllanan-lab/dsh-context-gear.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xubbllanan-lab/dsh-context-gear/issues"
+  },
+  "homepage": "https://github.com/xubbllanan-lab/dsh-context-gear#readme",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "react-dom"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

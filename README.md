@@ -13,13 +13,13 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 | Auto 自动调节（默认） | 手动 300K（省额度优先） |
 | --- | --- |
-| ![Auto 自动调节弹窗](./screenshots/auto-green.png) | ![手动 300K 弹窗](./screenshots/manual-300k.png) |
+| ![Auto 自动调节弹窗](./screenshots/v0.2.12-auto.png) | ![手动 300K 弹窗](./screenshots/v0.2.12-300k.png) |
 | **手动 600K（均衡）** | **手动 1M（长上下文拉满）** |
-| ![手动 600K 弹窗](./screenshots/manual-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/manual-1m-particles.png) |
+| ![手动 600K 弹窗](./screenshots/v0.2.12-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.12-1m.png) |
 
 **三档落档撞击火星实拍（小圆点从杠杆轮廓向外四散，300K 12 颗 / 600K 32 颗 / 1M 64 颗）：**
 
-![三档落档撞击火星对比](./screenshots/burst-3gears.png)
+![三档落档撞击火星对比](./screenshots/v0.2.12-burst-3gears.png)
 
 ---
 

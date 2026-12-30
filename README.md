@@ -17,6 +17,10 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 | **手动 600K（均衡）** | **手动 1M（长上下文拉满）** |
 | ![手动 600K 弹窗](./screenshots/manual-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/manual-1m-particles.png) |
 
+**三档落档撞击火星实拍（小圆点从杠杆轮廓向外四散，300K 12 颗 / 600K 32 颗 / 1M 64 颗）：**
+
+![三档落档撞击火星对比](./screenshots/burst-3gears.png)
+
 ---
 
 ## 核心功能

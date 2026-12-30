@@ -7,19 +7,21 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 ## 界面预览
 
-以下为当前版本真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
-
-![工具栏按钮：Auto 与手动档对比](./screenshots/toolbar-buttons.png)
+以下为当前版本 v0.2.13 真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
 
 | Auto 自动调节（默认） | 手动 300K（省额度优先） |
 | --- | --- |
-| ![Auto 自动调节弹窗](./screenshots/v0.2.12-auto.png) | ![手动 300K 弹窗](./screenshots/v0.2.12-300k.png) |
+| ![Auto 自动调节弹窗](./screenshots/v0.2.13-auto.png) | ![手动 300K 弹窗](./screenshots/v0.2.13-300k.png) |
 | **手动 600K（均衡）** | **手动 1M（长上下文拉满）** |
-| ![手动 600K 弹窗](./screenshots/v0.2.12-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.12-1m.png) |
+| ![手动 600K 弹窗](./screenshots/v0.2.13-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.13-1m.png) |
 
 **三档落档撞击火星实拍（小圆点从杠杆轮廓向外四散，300K 12 颗 / 600K 32 颗 / 1M 64 颗）：**
 
-![三档落档撞击火星对比](./screenshots/v0.2.12-burst-3gears.png)
+![三档落档撞击火星对比](./screenshots/v0.2.13-burst-3gears.png)
+
+**工具栏按钮规则示意：**
+
+![工具栏按钮：Auto 与手动档对比](./screenshots/toolbar-buttons.png)
 
 ---
 
@@ -103,7 +105,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 
 ## 与其他插件的适配与共存
 
-以下适配机制在 **DSH `0.4.0-rc.2`** 隔离环境与正式桌面环境验证（v0.2.1 未改动这套共存与互斥机制）：
+以下适配机制在 **DSH `0.4.0-rc.2`** 隔离环境与正式桌面环境验证（v0.2.13 未改动这套共存与互斥机制）：
 
 | 插件 / 场景 | 适配方式 |
 | --- | --- |
@@ -127,7 +129,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 一条命令即可（`dsh` 会自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.1/dsh-context-gear-0.2.1.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.13/dsh-context-gear-0.2.13.tgz
 ```
 
 也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`。
@@ -150,7 +152,7 @@ Session-scoped context window switcher for DeepSeek Harness with three manual ge
 
 ```sh
 # Recommended: install prebuilt tarball from GitHub Release (no git or build scripts required)
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.1/dsh-context-gear-0.2.1.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.13/dsh-context-gear-0.2.13.tgz
 
 # Or install from source (requires local git with direct access to github.com):
 # dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
@@ -193,7 +195,7 @@ dsh plugin --profile desktop remove dsh-context-gear
 npm test   # 等价于 node --test tests/*.test.mjs
 ```
 
-`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.1` 源码实测 **`tests/host.test.mjs` 19 项全部通过**，覆盖：
+`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.13` 源码实测 **`tests/host.test.mjs` 19 项全部通过**，覆盖：
 
 - 档位解析与默认值、Auto / 手动窗口分离与有效窗口计算；
 - Auto 压力阈值策略（90K / 220K 升档、60K / 170K 滞回缓冲带，边界防抖动）；

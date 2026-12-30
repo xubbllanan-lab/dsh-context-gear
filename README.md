@@ -89,44 +89,57 @@ Auto 在每次模型请求的 `agent/pre-step` 阶段读取宿主 `tokenMeter` �
 
 ## 安装
 
-要求：**DSH `>=0.4.0-rc.1 <0.5.0`**，Node `^22.19.0 || >=24.0.0`（直接用 DSH 自带运行时即可，插件运行时零第三方依赖）。
+要求：**DSH `>=0.4.0-rc.1 <0.5.0`**（在 `0.4.0-rc.2` 实测），Node `^22.19.0 || >=24.0.0`（直接用 DSH 自带运行时即可，插件运行时零第三方依赖、零构建脚本）。
 
-### 方式一：从 GitHub 下载源码后用 profile 安装（桌面版与 CLI 通用）
+> 下面命令里的 `--profile desktop` 对应桌面版 profile；CLI / Web 用户把 `desktop` 换成自己的 profile 名（如 `web`）。如果系统 PATH 里没有 `dsh` 命令，可用 DSH 安装目录下的完整路径调用（Windows 桌面版为 `<DSH安装目录>\resources\runtime\cli\bin\dsh.cmd`）。
 
-1. 下载并解压本仓库（或 `git clone`）到本地某个固定目录，例如 `D:/plugins/dsh-context-gear`（**装好后不要移动或删除这个源码目录**，因为 profile 用的是软链接引用）。
-2. 打开你的 profile 目录：
-   - 桌面版默认：`C:\Users\<你的用户名>\.dsh\profiles\desktop`
-   - CLI 默认：`C:\Users\<你的用户名>\.dsh\profiles\cli`
-3. 在该 profile 目录下执行（用能用的 `npm`，或 DSH 自带 node 配套的 npm）：
-   ```bash
-   npm install <解压目录的绝对路径>
-   ```
-4. 打开该 profile 目录下的 `package.json`，确认依赖里已有 `"dsh-context-gear"`，并把它加进 `dsh.profile.bundles` 数组（**放在 `dsh-claude-style` 之后即可**）：
-   ```json
-   {
-     "dsh": {
-       "profile": {
-         "bundles": [
-           "dsh-claude-style",
-           "dsh-context-gear"
-         ]
-       }
-     }
-   }
-   ```
-   （保留你原有的其它 bundles 项，上面只是示意顺序。插件自带的 `cordis.patch.yml` 会被 DSH bundle 机制自动装载，无需手改根 `~/.dsh/cordis.patch.yml`。）
-5. 重启 DSH（桌面版注意：点窗口右上角 `X` 只是最小化到系统托盘，需要在托盘图标右键彻底退出后再打开，或者按你平时的重启方式重启）。重启后在输入框底栏思考强度按钮右边就能看到 `300K` 按钮。
+### 方式一：从 GitHub Release 预构建包安装（推荐，无需 git、无需手动改配置）
 
-> 注：开发目录测试也可以用 DSH 的本地插件安装方式添加 `link:<路径>`，效果相同。
+一条命令即可（已在干净 profile 实测约 5 秒完成，自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
-### 卸载
+```bash
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.0/dsh-context-gear-0.2.0.tgz
+```
 
-1. 从 profile `package.json` 的 `dsh.profile.bundles` 中删除 `"dsh-context-gear"`。
-2. 在 profile 目录执行 `npm uninstall dsh-context-gear`。
-3. 重启 DSH。卸载后所有模型窗口立即回到你 `cordis.patch.yml` 里的默认设置。
+也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`（本地路径安装同样实测通过）。
+
+### 方式二：从 GitHub 源码安装
+
+```bash
+dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
+```
+
+> 源码方式由 pnpm 调用本机 `git` 拉取仓库，要求本机已装 `git` 且能直连 `github.com`。如果你的 `gitconfig` 配置了 `insteadOf` 镜像（例如改写 `github.com` 地址）且镜像 TLS 握手失败，源码安装会报 `ERR_PNPM_GIT_RESOLVE_FAILED`——改用方式一的 `.tgz` 链接安装即可完全绕开 git 与镜像配置。
+
+### 装完后的最后一步
+
+重启 DSH（桌面版注意：点窗口右上角 `X` 只是最小化到系统托盘，需在托盘图标右键退出后再打开，或按你平时的彻底重启方式操作）。重启后在输入框底栏思考强度按钮右边就能看到 `300K` 按钮（默认开启 Auto 自动调节）。
+
+### English quick start (tested on DSH `0.4.0-rc.2`)
+
+Install prebuilt package from GitHub Release (no git or build scripts required; `dsh` adds the bundle to `dsh.profile.bundles` automatically):
+
+```sh
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.0/dsh-context-gear-0.2.0.tgz
+# Or for source install (requires local git with direct access to github.com):
+# dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
+```
+
+Fully quit DSH from the system tray and start it again. A `300K` button appears next to the reasoning-effort button in the composer bar. Uninstall with `dsh plugin --profile desktop remove dsh-context-gear`, then restart.
 
 ---
 
+### 卸载
+
+一条命令即可（已实测会自动清理 `dependencies` 和 `dsh.profile.bundles` 中的条目），然后重启 DSH：
+
+```bash
+dsh plugin --profile desktop remove dsh-context-gear
+```
+
+卸载后所有模型窗口立即回到你根 `cordis.patch.yml` 里的默认设置，不会留下任何窗口覆盖。
+
+---
 ## 可选配置
 
 如需改默认值，可在加载本插件的 patch 行里配置 `config`（或在 profile `cordis.patch.yml` 中对应条目下写 `config`），**只影响新会话的初始状态**，且依然不会改动任何模型的全局 `contextWindow`：

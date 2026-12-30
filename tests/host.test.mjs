@@ -11,6 +11,9 @@ import {
   displayGearOf,
   effectiveWindowOf,
   autoGearForTokens,
+  autoGearPatch,
+  relaxAutoCeilingPatch,
+  AUTO_RULES,
   fitCompletionTokens,
   nextOverflowPatch,
   apply,
@@ -56,14 +59,51 @@ test('session state defaults and effective window follow auto/manual mode cleanl
   assert.equal(effectiveWindowOf(st), undefined);
 });
 
-test('Auto pressure policy has hysteresis and respects learned ceiling', () => {
-  assert.equal(autoGearForTokens(50000, 300000), 300000);
-  assert.equal(autoGearForTokens(180000, 300000), 600000); // upshift >170K
-  assert.equal(autoGearForTokens(150000, 600000), 600000); // deadband 130K..170K no flap
-  assert.equal(autoGearForTokens(120000, 600000), 300000); // downshift <130K
-  assert.equal(autoGearForTokens(400000, 300000), 1000000); // big context jumps straight to 1M
-  assert.equal(autoGearForTokens(300000, 1000000), 1000000); // 1M deadband 275K..350K
-  assert.equal(autoGearForTokens(260000, 1000000), 600000);
+test('Auto pressure policy: 90K/220K upshifts with 60K/170K hysteresis deadbands', () => {
+  // At 300K: <90K -> 300K; 90K..219.99K -> 600K; >=220K -> 1M
+  assert.equal(AUTO_RULES.up300To600, 90000);
+  assert.equal(AUTO_RULES.upTo1M, 220000);
+  assert.equal(AUTO_RULES.down600To300, 60000);
+  assert.equal(AUTO_RULES.down1MTo600, 170000);
+  assert.equal(AUTO_RULES.cleanRoundsToRelax, 5);
+
+  assert.equal(autoGearForTokens(0, 300000), 300000);
+  assert.equal(autoGearForTokens(89999, 300000), 300000);
+  assert.equal(autoGearForTokens(90000, 300000), 600000);
+  assert.equal(autoGearForTokens(120000, 300000), 600000); // 120K click -> 600K (proposal example)
+  assert.equal(autoGearForTokens(219999, 300000), 600000);
+  assert.equal(autoGearForTokens(220000, 300000), 1000000);
+
+  // At 600K: <60K -> 300K; >220K -> 1M; 60K..220K keeps 600K (no flapping on small dips)
+  assert.equal(autoGearForTokens(59999, 600000), 300000);
+  assert.equal(autoGearForTokens(60000, 600000), 600000);
+  assert.equal(autoGearForTokens(120000, 600000), 600000);
+  assert.equal(autoGearForTokens(220000, 600000), 600000);
+  assert.equal(autoGearForTokens(220001, 600000), 1000000);
+
+  // At 1M: <60K -> 300K; 60K..169.99K -> 600K; >=170K keeps 1M
+  assert.equal(autoGearForTokens(59999, 1000000), 300000);
+  assert.equal(autoGearForTokens(60000, 1000000), 600000);
+  assert.equal(autoGearForTokens(169999, 1000000), 600000);
+  assert.equal(autoGearForTokens(170000, 1000000), 1000000);
+  assert.equal(autoGearForTokens(420000, 1000000), 1000000);
+
+  // autoGearPatch respects ceiling cap without exceeding it
+  assert.equal(autoGearPatch({ usedTokens: 400000, autoGear: 1000000, autoCeiling: 300000 }).autoGear, 300000);
+  assert.equal(autoGearPatch({ usedTokens: 400000, autoGear: 1000000, autoCeiling: 600000 }).autoGear, 600000);
+  assert.equal(autoGearPatch({ usedTokens: 400000, autoGear: 1000000, autoCeiling: 1000000 }).autoGear, 1000000);
+});
+
+test('relaxAutoCeilingPatch steps intra-300K safety window UP then lifts ceiling one level', () => {
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 1000000, safetyWindow: undefined }), null);
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000, safetyWindow: 128000 }).safetyWindow, 150000);
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000, safetyWindow: 150000 }).safetyWindow, 192000);
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000, safetyWindow: 192000 }).safetyWindow, 240000);
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000, safetyWindow: 240000 }).safetyWindow, undefined);
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000 }).autoCeiling, 600000);
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 600000 }).autoCeiling, 1000000);
+  // Small native model catalog cap is never relaxed above model window
+  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 1000000, safetyWindow: 128000, catalogWindow: 128000 }), null);
 });
 
 test('overflow ladder: 1M -> 600K -> 300K -> 240K -> 192K -> 150K -> 128K, monotone ceiling', () => {
@@ -179,9 +219,11 @@ function createHarness(opts = {}) {
   }
 
   const llm = new MockLlmRuntime();
+  const liveAgents = new Map();
   const agents = {
     currentInitiator: () => initiatorAls.getStore(),
-    list: () => [],
+    get: (id) => liveAgents.get(id),
+    list: () => Array.from(liveAgents.values()),
   };
 
   const ctx = {
@@ -267,7 +309,7 @@ function createHarness(opts = {}) {
   }
 
   return {
-    ctx, llm, routes, callHttp, runAsSession, disposeAll, catalogWindow,
+    ctx, llm, routes, callHttp, runAsSession, disposeAll, catalogWindow, liveAgents,
     llmProto, originalPrepareDesc, originalResolveDesc,
   };
 }
@@ -315,26 +357,38 @@ test('Auto mode locks gear on server; turning Auto off unlocks seamlessly at cur
   assert.equal(still1M.body.gear, 1000000);
   assert.equal(still1M.body.effectiveWindow, 1000000);
 
-  // Back to Auto: locks in place at current manual 1M (zero UI jump); passive GET polls never shift gear;
-  // next agent/pre-step with freshly measured low pressure (50K) steps down to 300K by hysteresis.
+  // Back to Auto (now a first-class leftmost gear): evaluates current pressure immediately
+  // (usedTokens is 50K here -> 300K) without inheriting manual 1M; manual preference stays 1M;
+  // passive GET polls never shift gear, and next pre-step keeps consistent pressure band.
   const backAuto = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'lockA', auto: true });
   assert.equal(backAuto.body.auto, true);
-  assert.equal(backAuto.body.gear, 1000000);
-  assert.equal(backAuto.body.effectiveWindow, 1000000);
+  assert.equal(backAuto.body.gear, 300000);
+  assert.equal(backAuto.body.effectiveWindow, 300000);
+  assert.equal(backAuto.body.manualGear, 1000000);
   const pollAfterAuto = await h.callHttp('GET', `${API_BASE}/state?sessionId=lockA`);
-  assert.equal(pollAfterAuto.body.gear, 1000000);
-  assert.equal(pollAfterAuto.body.effectiveWindow, 1000000);
+  assert.equal(pollAfterAuto.body.gear, 300000);
+  assert.equal(pollAfterAuto.body.effectiveWindow, 300000);
   await h.ctx.emitWaterfall('agent/pre-step', { agent: { session: { id: 'lockA', fakeTokens: 50000 } } });
   const afterPreStep = await h.callHttp('GET', `${API_BASE}/state?sessionId=lockA`);
   assert.equal(afterPreStep.body.gear, 300000);
   assert.equal(afterPreStep.body.effectiveWindow, 300000);
 
-  // Also with unknown pressure (never measured): enabling Auto from manual 600K holds 600K in place.
+  // With known high pressure, selecting Auto lands on the pressure-appropriate gear immediately;
+  // with unknown pressure (never measured), selecting Auto starts at defaultGear (300K).
+  await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'lockA', auto: false });
+  await h.ctx.emitWaterfall('agent/pre-step', { agent: { session: { id: 'lockA', fakeTokens: 200000 } } });
+  const midPAuto = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'lockA', auto: true });
+  assert.equal(midPAuto.body.gear, 600000);
+  await h.ctx.emitWaterfall('agent/pre-step', { agent: { session: { id: 'lockA', fakeTokens: 400000 } } });
+  await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'lockA', auto: false });
+  const highPAuto = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'lockA', auto: true });
+  assert.equal(highPAuto.body.gear, 1000000);
+
   await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'unknownP', auto: false });
   await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'unknownP', gear: '600K' });
   const onUnknown = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'unknownP', auto: true });
-  assert.equal(onUnknown.body.gear, 600000);
-  assert.equal(onUnknown.body.effectiveWindow, 600000);
+  assert.equal(onUnknown.body.gear, 300000);
+  assert.equal(onUnknown.body.effectiveWindow, 300000);
   h.disposeAll();
 });
 
@@ -571,4 +625,163 @@ test('trust fence blocks cross-site, spoofed host from remote IP, and foreign or
   assert.equal(isTrustedRequest({ ...base, headers: { ...base.headers, origin: 'https://evil.example.com' } }), false);
   assert.equal(isTrustedRequest({ ...base, socket: { remoteAddress: '192.168.1.50' } }), false);
   assert.equal(isTrustedRequest({ headers: { host: 'evil.example.com' }, socket: { remoteAddress: '127.0.0.1' } }), false);
+});
+
+test('Clicking Auto measures live tokens immediately (120K -> 600K on the spot), never forces 300K', async () => {
+  const h = createHarness();
+  const session = { id: 'liveSess', fakeTokens: 120000 };
+  h.liveAgents.set('liveSess', { session });
+
+  // Fresh Auto click lands straight on 600K even without any pre-step having run yet.
+  const r1 = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'liveSess', auto: true, overrideEnabled: true });
+  assert.equal(r1.body.auto, true);
+  assert.equal(r1.body.gear, 600000);
+  assert.equal(r1.body.gearLabel, '600K');
+  assert.equal(r1.body.effectiveWindow, 600000);
+  assert.equal(r1.body.usedTokens, 120000);
+
+  // Already in Auto: re-clicking Auto re-measures LIVE token change (120K -> 230K) and lands on 1M immediately.
+  session.fakeTokens = 230000;
+  const r2 = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'liveSess', auto: true });
+  assert.equal(r2.body.gear, 1000000);
+  assert.equal(r2.body.usedTokens, 230000);
+
+  // Re-click again at 40K -> lands immediately on 300K.
+  session.fakeTokens = 40000;
+  const r3 = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'liveSess', auto: true });
+  assert.equal(r3.body.gear, 300000);
+  assert.equal(r3.body.usedTokens, 40000);
+
+  // Passive GET /state refreshes displayed usedTokens WITHOUT shifting gear mid-turn.
+  session.fakeTokens = 160000; // now >=90K, would be 600K from 300K on pre-step, but GET must NOT shift gear
+  const g1 = await h.callHttp('GET', `${API_BASE}/state?sessionId=liveSess`);
+  assert.equal(g1.body.usedTokens, 160000);
+  assert.equal(g1.body.gear, 300000);
+  h.disposeAll();
+});
+
+test('Re-clicking Auto clears learned autoCeiling and safetyWindow even when already in Auto', async () => {
+  const h = createHarness({ catalogWindow: 1000000 });
+  const session = { id: 'ceilS', fakeTokens: 400000 };
+  h.liveAgents.set('ceilS', { session });
+  const overflow = () => h.ctx.emitWaterfall('agent/request-finish', {
+    agent: { session },
+    reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED' } },
+    signal: { aborted: false },
+  });
+
+  await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'ceilS', auto: true });
+  let st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=ceilS`)).body;
+  assert.equal(st.gear, 1000000);
+
+  await overflow(); // 1M -> 600K ceiling
+  st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=ceilS`)).body;
+  assert.equal(st.autoCeiling, 600000);
+
+  // Pre-step still wants 1M (400K used) but ceiling caps at 600K.
+  await h.ctx.emitWaterfall('agent/pre-step', { agent: { session } });
+  st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=ceilS`)).body;
+  assert.equal(st.gear, 600000);
+
+  // Re-click Auto while ALREADY in Auto: resets ceiling to 1M and lands on 1M on the spot.
+  const clicked = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'ceilS', auto: true });
+  assert.equal(clicked.body.autoCeiling, 1000000);
+  assert.equal(clicked.body.gear, 1000000);
+  assert.equal(clicked.body.safetyWindow, null);
+
+  // Now test intra-300K safetyWindow cleared on re-click too.
+  await overflow(); // 1M -> 600K
+  await overflow(); // 600K -> 300K
+  await overflow(); // 300K -> safetyWindow 240K
+  st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=ceilS`)).body;
+  assert.equal(st.safetyWindow, 240000);
+  assert.equal(st.effectiveWindow, 240000);
+  const clicked2 = await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'ceilS', auto: true });
+  assert.equal(clicked2.body.safetyWindow, null);
+  assert.equal(clicked2.body.autoCeiling, 1000000);
+  assert.equal(clicked2.body.effectiveWindow, 1000000);
+  h.disposeAll();
+});
+
+test('Five consecutive clean Auto rounds relax one safety step; any error/abort resets streak', async () => {
+  const h = createHarness({ catalogWindow: 1000000 });
+  const session = { id: 'relaxS', fakeTokens: 400000 };
+  h.liveAgents.set('relaxS', { session });
+  const overflow = () => h.ctx.emitWaterfall('agent/request-finish', {
+    agent: { session }, reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED' } }, signal: { aborted: false },
+  });
+  const clean = () => h.ctx.emitWaterfall('agent/request-finish', {
+    agent: { session }, reason: { kind: 'stop' }, signal: { aborted: false },
+  });
+  const getSt = async () => (await h.callHttp('GET', `${API_BASE}/state?sessionId=relaxS`)).body;
+
+  // Get to deepest intra-300K safetyWindow 128K, autoCeiling 300K via 6 overflows.
+  await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'relaxS', auto: true });
+  for (let i = 0; i < 6; i++) await overflow(); // 1M->600K->300K->240K->192K->150K->128K
+  let st = await getSt();
+  assert.equal(st.safetyWindow, 128000);
+  assert.equal(st.autoCeiling, 300000);
+
+  // 4 clean rounds -> nothing relaxes yet.
+  for (let i = 0; i < 4; i++) await clean();
+  st = await getSt();
+  assert.equal(st.safetyWindow, 128000);
+  assert.equal(st.autoOkStreak, 4);
+
+  // 5th round is a non-overflow error -> streak resets to 0, nothing relaxes.
+  await h.ctx.emitWaterfall('agent/request-finish', {
+    agent: { session }, reason: { kind: 'error', failure: { code: 'RATE_LIMIT' } }, signal: { aborted: false },
+  });
+  st = await getSt();
+  assert.equal(st.autoOkStreak, 0);
+  assert.equal(st.safetyWindow, 128000);
+
+  // 4 clean rounds then an abort -> resets to 0.
+  for (let i = 0; i < 4; i++) await clean();
+  await h.ctx.emitWaterfall('agent/request-finish', {
+    agent: { session }, reason: { kind: 'aborted' }, signal: { aborted: true },
+  });
+  assert.equal((await getSt()).autoOkStreak, 0);
+
+  // Walk full UP relaxation ladder: 128K->150K->192K->240K->full 300K -> ceiling 600K -> ceiling 1M (then stable).
+  const expectedSafety = [150000, 192000, 240000, null, null, null, null];
+  const expectedCeiling = [300000, 300000, 300000, 300000, 600000, 1000000, 1000000];
+  for (let step = 0; step < expectedSafety.length; step++) {
+    for (let i = 0; i < 5; i++) await clean();
+    st = await getSt();
+    assert.equal(st.safetyWindow, expectedSafety[step], `step ${step} safetyWindow`);
+    assert.equal(st.autoCeiling, expectedCeiling[step], `step ${step} autoCeiling`);
+    assert.equal(st.autoOkStreak, 0);
+  }
+
+  // Manual mode rounds never touch or relax ceiling: switch to manual, inject overflow? Manual never overflows-steps.
+  await h.callHttp('POST', `${API_BASE}/set`, { sessionId: 'relaxS', auto: false, gear: '300K' });
+  for (let i = 0; i < 10; i++) await clean();
+  st = await getSt();
+  assert.equal(st.auto, false);
+  assert.equal(st.gear, 300000);
+  h.disposeAll();
+});
+
+test('Hysteresis prevents flapping on pre-step around 90K and 60K boundaries', async () => {
+  const h = createHarness({ catalogWindow: 1000000 });
+  const session = { id: 'hystS', fakeTokens: 0 };
+  h.liveAgents.set('hystS', { session });
+  const pre = async (tokens) => {
+    session.fakeTokens = tokens;
+    await h.ctx.emitWaterfall('agent/pre-step', { agent: { session } });
+    return (await h.callHttp('GET', `${API_BASE}/state?sessionId=hystS`)).body.gear;
+  };
+
+  assert.equal(await pre(100000), 600000); // 100K >= 90K -> upshift 600K
+  assert.equal(await pre(80000), 600000); // 80K in [60K..90K] deadband -> stays 600K
+  assert.equal(await pre(59000), 300000); // <60K -> drops 300K
+  assert.equal(await pre(89000), 300000); // back above 60K but <90K -> stays 300K
+  assert.equal(await pre(90000), 600000); // >=90K -> 600K
+  assert.equal(await pre(230000), 1000000); // >220K -> 1M
+  assert.equal(await pre(180000), 1000000); // in [170K..220K] deadband -> stays 1M
+  assert.equal(await pre(169000), 600000); // <170K -> drops 600K
+  assert.equal(await pre(60000), 600000); // >=60K -> stays 600K
+  assert.equal(await pre(59999), 300000); // <60K -> drops 300K
+  h.disposeAll();
 });

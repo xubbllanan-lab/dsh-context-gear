@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-gear",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "description": "Session-scoped context window switch (300K/600K/1M) with Auto pressure tuning and overflow step-down for DeepSeek Harness, compatible with dsh-claude-style.",
   "license": "MIT",
   "type": "module",

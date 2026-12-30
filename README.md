@@ -7,17 +7,17 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 ## 界面预览
 
-以下为当前版本 v0.2.13 真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
+以下为当前版本 v0.2.14 真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
 
 | Auto 自动调节（默认） | 手动 300K（省额度优先） |
 | --- | --- |
-| ![Auto 自动调节弹窗](./screenshots/v0.2.13-auto.png) | ![手动 300K 弹窗](./screenshots/v0.2.13-300k.png) |
+| ![Auto 自动调节弹窗](./screenshots/v0.2.14-auto.png) | ![手动 300K 弹窗](./screenshots/v0.2.14-300k.png) |
 | **手动 600K（均衡）** | **手动 1M（长上下文拉满）** |
-| ![手动 600K 弹窗](./screenshots/v0.2.13-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.13-1m.png) |
+| ![手动 600K 弹窗](./screenshots/v0.2.14-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.14-1m.png) |
 
 **三档落档撞击火星实拍（小圆点从杠杆轮廓向外四散，300K 12 颗 / 600K 32 颗 / 1M 64 颗）：**
 
-![三档落档撞击火星对比](./screenshots/v0.2.13-burst-3gears.png)
+![三档落档撞击火星对比](./screenshots/v0.2.14-burst-3gears.png)
 
 **工具栏按钮规则示意：**
 
@@ -51,7 +51,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 | 在 **1M** | — | 已用 **< 170K**（且 ≥ 60K）→ 降 600K；已用 **< 60K** → 直接降 300K |
 
 - **点 Auto 当场实测落档**：每次用户**主动**点/拖选 Auto（哪怕本来就在 Auto 模式），宿主立即重新读取 `tokenMeter` 实测 token、清空之前学到的安全上限，并直接落到匹配档位——例如当前会话已用 `120K` 时重按 Auto，当场落到 `600K`，不再一律先跳 `300K`。（后台被动轮询只读取状态，不会擅自清除安全上限。）
-- **压力暂时测不到时**：保持当前 Auto 档位不乱动（例如刚开的新草稿还没发出请求、token 统计未就绪时）。
+- **压力暂时测不到时**：保持当前 Auto 档位不乱动（例如刚开的新草稿还没发出请求、token 统计未就绪时）；每轮 `agent/pre-step` 测量会把本轮新收到、尚未写入会话的用户消息通过 `estimateMessage` 一并计入，不会因为少算本轮输入而落错档。
 - **弹窗实时解释“为什么这么选”**：状态行直接显示真实测量值与下一步规则，例如：
   - `本会话已用 120K tokens → 自动选 600K（低于 60K 降 300K，超 220K 升 1M）`
   - 超窗保护限幅中还会显示限幅值与“连续 5 轮正常放宽，或重按 Auto 重试”。
@@ -63,7 +63,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 1. **阶梯降档**：上游报 context length 超窗时，`1M → 600K → 300K` 逐级往下压，并记住本会话安全上限 `autoCeiling`，保证 Auto 不会马上又弹回刚被拒绝的窗口。
 2. **300K 档内安全限幅**：如果在上游限制下连 300K 都超，会在 300K 档内继续收紧内部安全预算 `240K → 192K → 150K → 128K`（下限为配置项 `minimumWindow`，默认 `128000`）。处于安全限幅（`safetyWindow`）时，工具栏按钮仍为绿色 `Auto`，但右侧圆点由绿色变为**琥珀色**。
 3. **连续正常自动放宽**：Auto 下**连续 5 轮请求正常**（无超窗、无中止/报错）就自动放宽一级限制——先把 300K 内限幅逐级放宽（`128K → 150K → 192K → 240K → 恢复满 300K`），再放宽档位上限 `autoCeiling`（`300K → 600K → 1M`）。任何一次报错或中止都会把连续正常计数清零重算。
-4. **小原生窗口保护**：如果模型目录标称原生窗口本身小于 300K，Auto 的安全上限直接锁在模型原生窗口内，放宽也不会超过模型标称窗口。
+4. **原生窗口保护（Auto 任意档位）**：Auto 的生效窗口始终受本次请求的真实模型原生窗口封顶（`min(档位, safetyWindow, 原生窗口)`），覆盖 262K / 400K / 512K 等所有小中窗口——首轮请求、切换模型、`prepareCall` / `resolveModelInfo` 刚拿到适配器元数据时都先学习本次原生窗口再套档，不会发出大于模型能力的窗口；安全限幅放宽后也仍受原生窗口封顶。上游超窗后的降档按**实际生效窗口**（而非仅按档位标签）向下收紧，例如 600K 档被 262K 原生窗口封顶后超窗，会直接收紧到 240K，不会只把标签改回 300K 再用同样的 262K 重试一次。手动模式仍可强制选择高于原生窗口的档位（由上游报错提示）。
 5. **一键重试**：任何时候手动重按一次 `Auto`，立即清除已学到的 `autoCeiling` / `safetyWindow` 并重新实测 token 落档，给模型一次重新尝试的机会。
 
 ### 4. 工具栏按钮文案规则
@@ -105,7 +105,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 
 ## 与其他插件的适配与共存
 
-以下适配机制在 **DSH `0.4.0-rc.2`** 隔离环境与正式桌面环境验证（v0.2.13 未改动这套共存与互斥机制）：
+以下适配机制在 **DSH `0.4.0-rc.2`** 隔离环境与正式桌面环境验证（v0.2.14 未改动这套共存与互斥机制）：
 
 | 插件 / 场景 | 适配方式 |
 | --- | --- |
@@ -129,7 +129,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 一条命令即可（`dsh` 会自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.13/dsh-context-gear-0.2.13.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.14/dsh-context-gear-0.2.14.tgz
 ```
 
 也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`。
@@ -152,7 +152,7 @@ Session-scoped context window switcher for DeepSeek Harness with three manual ge
 
 ```sh
 # Recommended: install prebuilt tarball from GitHub Release (no git or build scripts required)
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.13/dsh-context-gear-0.2.13.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.14/dsh-context-gear-0.2.14.tgz
 
 # Or install from source (requires local git with direct access to github.com):
 # dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
@@ -195,14 +195,14 @@ dsh plugin --profile desktop remove dsh-context-gear
 npm test   # 等价于 node --test tests/*.test.mjs
 ```
 
-`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.13` 源码实测 **`tests/host.test.mjs` 19 项全部通过**，覆盖：
+`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.14` 源码实测 **`tests/host.test.mjs` 23 项全部通过**，覆盖：
 
 - 档位解析与默认值、Auto / 手动窗口分离与有效窗口计算；
 - Auto 压力阈值策略（90K / 220K 升档、60K / 170K 滞回缓冲带，边界防抖动）；
 - 超窗阶梯 `1M → 600K → 300K → 240K → 192K → 150K → 128K` 与 `autoCeiling` 单调不回弹、连续 5 轮正常向上放宽（报错/中止清零计数）；
 - `maxTokens` 输出预算拟合（只减不增并保留余量）；
 - 主动点 Auto 当场实测 token 落档（含 `120K → 600K` 用例、重按 Auto 清除已学安全上限），被动状态轮询不误清上限；
-- 小原生窗口（`<300K`）保护、超窗先降档再重试且仅限 Auto、手动模式不被自动改档；
+- 原生窗口保护（262K 首轮、400K 中窗口、512K 切模型、`resolveModelInfo` 路径、`prepareCall`/`resolveModelInfo` 调用前仍为旧 catalog 的竞态）、超窗按实际生效窗口收紧且仅限 Auto、手动模式不被自动改档；`agent/pre-step` 计入本轮 claimed 用户消息、切换模型后状态优先当前 selection；
 - 多会话 `prepareCall` / `resolveModelInfo` ALS 隔离与并发压缩子调用归因、调用方 `configure` 组合、`stream` 参数兼容；
 - 卸载精确还原原型属性描述符并注销 HTTP 路由、HTTP 信任边界（跨站请求 / 伪造 Host / 外部 Origin 拦截）。
 

@@ -102,8 +102,13 @@ test('relaxAutoCeilingPatch steps intra-300K safety window UP then lifts ceiling
   assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000, safetyWindow: 240000 }).safetyWindow, undefined);
   assert.equal(relaxAutoCeilingPatch({ autoCeiling: 300000 }).autoCeiling, 600000);
   assert.equal(relaxAutoCeilingPatch({ autoCeiling: 600000 }).autoCeiling, 1000000);
-  // Small native model catalog cap is never relaxed above model window
-  assert.equal(relaxAutoCeilingPatch({ autoCeiling: 1000000, safetyWindow: 128000, catalogWindow: 128000 }), null);
+  // Small native caps are enforced separately by effectiveWindowOf(); the
+  // overflow safety ladder still relaxes normally without ever exceeding 128K.
+  const relaxedSmall = relaxAutoCeilingPatch({ autoCeiling: 1000000, safetyWindow: 128000, catalogWindow: 128000 });
+  assert.equal(relaxedSmall.safetyWindow, 150000);
+  assert.equal(effectiveWindowOf({
+    auto: true, overrideEnabled: true, autoGear: 300000, safetyWindow: 150000, catalogWindow: 128000,
+  }), 128000);
 });
 
 test('overflow ladder: 1M -> 600K -> 300K -> 240K -> 192K -> 150K -> 128K, monotone ceiling', () => {
@@ -170,6 +175,11 @@ function createHarness(opts = {}) {
   const routes = new Map();
 
   const catalogWindow = opts.catalogWindow ?? 400000;
+  const catalogFor = (provider, model) => (
+    opts.catalogByModel && Object.prototype.hasOwnProperty.call(opts.catalogByModel, model)
+      ? opts.catalogByModel[model]
+      : catalogWindow
+  );
   const defaultMaxTokens = opts.defaultMaxTokens ?? 65536;
 
   class MockLlmRuntime {
@@ -177,7 +187,7 @@ function createHarness(opts = {}) {
       return Object.freeze({
         id: model,
         provider,
-        context: Object.freeze({ contextWindow: catalogWindow }),
+        context: Object.freeze({ contextWindow: catalogFor(provider, model) }),
         defaultMaxTokens,
       });
     }
@@ -232,6 +242,9 @@ function createHarness(opts = {}) {
     tokenMeter: {
       measure(session) {
         return { totalTokens: session.fakeTokens ?? 0 };
+      },
+      estimateMessage(message) {
+        return typeof message?.fakeTokens === 'number' ? message.fakeTokens : 0;
       },
     },
     logger: { info() {}, warn() {} },
@@ -519,7 +532,7 @@ test('caller configure callback is composed and stream config check passes on sh
 });
 
 test('overflow step-down happens before next() retry and only in Auto mode', async () => {
-  const h = createHarness();
+  const h = createHarness({ catalogWindow: 1000000 });
   // Start session in Auto at 1M via pre-step pressure.
   await h.ctx.emitWaterfall('agent/pre-step', { agent: { session: { id: 'auto1', fakeTokens: 400000 } } });
 
@@ -785,3 +798,107 @@ test('Hysteresis prevents flapping on pre-step around 90K and 60K boundaries', a
   assert.equal(await pre(59999), 300000); // <60K -> drops 300K
   h.disposeAll();
 });
+
+test('Auto never exceeds any native model window, including first call and model switches', async () => {
+  const h = createHarness({ catalogByModel: { small: 262144, mid: 512000, big: 1048576 } });
+  const pre = (sessionId, tokens) => h.ctx.emitWaterfall('agent/pre-step', {
+    agent: { session: { id: sessionId, fakeTokens: tokens } },
+  });
+
+  // First call discovers the real native window only inside prepareCall: 600K gear
+  // is still capped to 262K instead of overriding the model beyond its catalog.
+  await pre('switchS', 150000);
+  const small1 = await h.runAsSession('switchS', () => h.llm.prepareCall({ provider: 'p', model: 'small' }));
+  assert.equal(small1.context.contextWindow, 262144);
+  assert.equal(small1.config.maxTokens, 65536);
+
+  // Switching to a 1M model immediately replaces the old 262K catalog; Auto 600K is legal again.
+  const big1 = await h.runAsSession('switchS', () => h.llm.prepareCall({ provider: 'p', model: 'big' }));
+  assert.equal(big1.context.contextWindow, 600000);
+  // And switching back down immediately clamps again.
+  const small2 = await h.runAsSession('switchS', () => h.llm.prepareCall({ provider: 'p', model: 'small' }));
+  assert.equal(small2.context.contextWindow, 262144);
+
+  let st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=switchS`)).body;
+  assert.equal(st.catalogWindow, 262144);
+  assert.equal(st.effectiveWindow, 262144);
+  assert.equal(st.gear, 600000);
+
+  // Intermediate native windows (512K model, Auto picks 600K) are clamped to 512K
+  // through both prepareCall and resolveModelInfo.
+  await pre('midS', 150000);
+  const midInfo = await h.runAsSession('midS', () => h.llm.resolveModelInfo('p', 'mid'));
+  assert.equal(midInfo.context.contextWindow, 512000);
+  const mid = await h.runAsSession('midS', () => h.llm.prepareCall({ provider: 'p', model: 'mid' }));
+  assert.equal(mid.context.contextWindow, 512000);
+  st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=midS`)).body;
+  assert.equal(st.catalogWindow, 512000);
+  assert.equal(st.effectiveWindow, 512000);
+
+  // Overflow step-down on a 262K model tightens below the ACTUAL failed 262K
+  // window in one step (240K), instead of merely relabeling 600K -> 300K and
+  // retrying the same 262K window again.
+  await h.ctx.emitWaterfall('agent/request-finish', {
+    agent: { session: { id: 'switchS' } },
+    reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED' } },
+    signal: { aborted: false },
+  });
+  st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=switchS`)).body;
+  assert.equal(st.gear, 300000);
+  assert.equal(st.autoCeiling, 300000);
+  assert.equal(st.safetyWindow, 240000);
+  assert.equal(st.effectiveWindow, 240000);
+  const small3 = await h.runAsSession('switchS', () => h.llm.prepareCall({ provider: 'p', model: 'small' }));
+  assert.equal(small3.context.contextWindow, 240000);
+  h.disposeAll();
+});
+
+test('Auto counts claimed pre-step user messages that are not committed to history yet', async () => {
+  const h = createHarness({ catalogWindow: 1000000 });
+  const session = { id: 'pendingS', fakeTokens: 20000 };
+  await h.ctx.emitWaterfall('agent/pre-step', {
+    agent: { session },
+    messages: [{ fakeTokens: 80000 }],
+  });
+  let st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=pendingS`)).body;
+  assert.equal(st.usedTokens, 100000);
+  assert.equal(st.gear, 600000);
+
+  await h.ctx.emitWaterfall('agent/pre-step', { agent: { session: { id: 'pendingSmall', fakeTokens: 10000 } } });
+  st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=pendingSmall`)).body;
+  assert.equal(st.usedTokens, 10000);
+  assert.equal(st.gear, 300000);
+  h.disposeAll();
+});
+
+test('Session status prefers the current model selection over a stale logged request header', async () => {
+  const h = createHarness({ catalogByModel: { old: 1048576, fresh: 262144 } });
+  const session = {
+    id: 'switchUI',
+    requestHeader: () => ({ config: { provider: 'p', model: 'old' } }),
+    requestContext: () => ({ provider: 'p', model: 'old', contextWindow: 1048576 }),
+  };
+  h.liveAgents.set('switchUI', {
+    session,
+    model: { current: () => ({ provider: 'p', model: 'fresh' }) },
+  });
+  const st = (await h.callHttp('GET', `${API_BASE}/state?sessionId=switchUI`)).body;
+  assert.equal(st.catalogWindow, 262144);
+  assert.equal(st.model, 'fresh');
+  assert.equal(st.effectiveWindow, 262144);
+  h.disposeAll();
+});
+
+test('effectiveWindowOf clamps Auto to catalog while manual mode can still force above it', () => {
+  const base = {
+    ...createSessionState(normalizeSettings({})),
+    auto: true,
+    overrideEnabled: true,
+    autoGear: 1000000,
+    catalogWindow: 512000,
+  };
+  assert.equal(effectiveWindowOf(base), 512000);
+  assert.equal(effectiveWindowOf({ ...base, safetyWindow: 400000 }), 400000);
+  assert.equal(effectiveWindowOf({ ...base, auto: false, gear: 1000000 }), 1000000);
+});
+

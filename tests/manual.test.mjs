@@ -399,31 +399,16 @@ test('dragDetentIndex (3 gears): pointer position maps to exact integer detent i
 });
 
 
-test('cursor grab/grabbing custom SVG with slim black stroke wired (v0.2.22)', () => {
+test('native OS hand cursor via CSS cursor:pointer with no custom cursor images (v0.2.26) and fast glide params', () => {
   const clientSrc = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
-  assert.ok(clientSrc.includes('cursor: url("data:image/svg+xml;charset=utf-8,'));
-  assert.ok(clientSrc.includes('grabbing !important'));
-  assert.ok(clientSrc.includes('.dscg-track * { cursor:'));
-  assert.ok(clientSrc.includes('16 14, grab !important'));
-  assert.ok(clientSrc.includes('16 14, grabbing !important'));
-  const allUrls = [...clientSrc.matchAll(/url\("(data:image\/svg\+xml;charset=utf-8,[^"]+)"\) 16 14, (grab|grabbing)/g)];
-  assert.ok(allUrls.length >= 5, 'all track cursor rules use new slim cursor');
-  for (const m of allUrls) {
-    const svg = decodeURIComponent(m[1].replace(/^data:image\/svg\+xml;charset=utf-8,/, ''));
-    assert.ok(svg.includes('stroke="#000000" stroke-width="9"'), '1.125px slim stroke');
-    assert.ok(!svg.includes('stroke-width="2.2"') && !svg.includes('stroke-width="1.5"'), 'no thick outline');
-    assert.ok((svg.match(/<path /g) || []).length === 1, 'single clean hand path');
-  }
-  // Grabbing rules must use closed-fist path, never the open-hand grab path
-  const grabbingLines = clientSrc.split('\n').filter(l => l.includes('cursor: url("data:image/svg+xml') && l.includes('data-dragging="true"'));
-  assert.ok(grabbingLines.length === 3, 'exactly 3 grabbing cursor rules present');
-  for (const line of grabbingLines) {
-    const m = line.match(/cursor: url\("(data:image\/svg\+xml;charset=utf-8,[^"]+)"\) 16 14, (grabbing|grab)/);
-    assert.ok(m, 'grabbing cursor url matched');
-    assert.equal(m[2], 'grabbing', 'fallback keyword is grabbing');
-    const svg = decodeURIComponent(m[1].replace(/^data:image\/svg\+xml;charset=utf-8,/, ''));
-    assert.ok(svg.includes('d="M216,104v48'), 'grabbing rule uses closed fist path (M216,104v48), not open hand');
-  }
-  const grabRuleLine = clientSrc.split('\n').find(l => l.includes('cursor: url("data:image/svg+xml') && !l.includes('data-dragging="true"'));
-  assert.ok(grabRuleLine.includes('M216%2C64v90'), 'open grab rule uses open hand path');
+  assert.ok(!clientSrc.includes('--dscg-cur-'), 'custom cursor CSS variables removed');
+  assert.ok(!clientSrc.includes('data:image/png;base64') && !clientSrc.includes('data:image/svg+xml;base64'), 'no custom cursor images embedded');
+  assert.ok(!clientSrc.includes('cursor: default'), 'no arrow cursor override left');
+  assert.ok(clientSrc.includes('cursor: pointer !important;'), 'track uses native OS hand cursor');
+  assert.ok(clientSrc.includes('.dscg-track * { cursor: pointer !important; }'), 'track children use native OS hand cursor');
+  assert.ok(clientSrc.includes('html:has(.dscg-track[data-dragging="true"]) body * { cursor: pointer !important; }'), 'dragging state keeps native OS hand cursor');
+  assert.ok(clientSrc.includes('dragRef.current = { pointerId: ev.pointerId, idx: startIdx };'), 'single-source drag state');
+  assert.ok(!clientSrc.includes('downClientX'), 'dead drag field downClientX removed');
+  assert.ok(clientSrc.includes('clampNum(46 + dist * 0.24, 55, 105)'), 'fast glide duration wired');
+  assert.ok(clientSrc.includes('const eased = 0.62 * prog + 0.38 * prog * prog;'), 'faster-start convex easing wired');
 });

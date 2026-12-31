@@ -1,7 +1,7 @@
 {
   "name": "dsh-context-gear",
-  "version": "0.2.22",
-  "description": "Session-scoped manual context window switch (300K/600K/1M) for DeepSeek Harness: pointer-following nearest-detent drag with exact landing, slim 1.1px black-outlined grab/grabbing cursor, 6-row round-dot belt and tier-scaled sparks, compatible with dsh-claude-style.",
+  "version": "0.2.26",
+  "description": "DSH Context Gear: manual-only context window gear plugin (300K / 600K / 1M) with native OS hand cursor via CSS cursor:pointer (no custom cursor images), fast magnetic glide (55-105ms), precise pointer-targeted detent following, dot-matrix strip and impact sparks.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -15,7 +15,11 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "screenshots.json"
+    "screenshots.json",
+    "screenshots/v0.2.26-live-three-tiers.png",
+    "screenshots/v0.2.26-live-300k.png",
+    "screenshots/v0.2.26-live-600k.png",
+    "screenshots/v0.2.26-live-1m.png"
   ],
   "keywords": [
     "dsh",

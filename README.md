@@ -1,39 +1,45 @@
 # Context Gear（`dsh-context-gear`）
 
-**当前版本：v0.2.22**（2026-12-31）——手型光标换新 + 细黑描边，并修复按住拖动握紧手图形：①**Phosphor 圆润手型（MIT 许可）**：弃用旧版手绘折线手，改用 [Phosphor Icons](https://github.com/phosphor-icons/core)（MIT 开源许可）的 `hand-fill`（张开手）与 `hand-grabbing-fill`（握紧拳头）专业曲线手型路径，单 `<path>`、白色填充 `#ffffff`；②**细黑描边（实宽约 1.1px）**：外描边降为 `stroke-width="9"`（32px 下约 `1.125px`），去掉旧版 `2.2px` 粗外框和 `1.5px` 粗内指缝线，掌心干净清晰，热点为掌心 `(16, 14)`；③**修复按住拖动仍是张开手的图形错误**：v0.2.21 的 `.dscg-track[data-dragging="true"]` 三条 `grabbing` CSS 规则里误填了张开手的 SVG path（`M216,64v90.93...`），导致按住拖动时光标图形没有变成握拳手；v0.2.22 已把这三条规则全部改为真正的握拳手 path（`M216,104v48...`），**悬停张开手、按住拖动切实切为握拳手、松手恢复张开手**。拖动三规则（指哪档滑哪档、绝不停缝隙、同次按住连续跨档跟随）保持不变。
+**当前版本：v0.2.26**（2026-12-31）——**系统默认手光标 + 精确落点滑行**版本：①**光标改为系统默认手形（`cursor: pointer`）**：轨道、内部子元素、拖拽全局态以及按钮/预设按钮统一使用 CSS `cursor: pointer`（Windows 原生 `IDC_HAND` 系统链接手光标），**彻底移除全部内嵌手型图片与光标 CSS 变量**，鼠标移到滑块上就是你电脑系统默认的那只手；②**拖动三规则保持定稿**：鼠标指向哪一档旋钮就滑向哪一档（同一次按住不松手可在多档间连续往返跟随），每次落点精确停在档位点上、绝不停在两档中间缝隙，松手提交指向档位并触发杠杆轮廓火星；③**磁吸滑行提速**：凸缓动 `0.62p + 0.38p²`、时长 `clamp(46 + dist × 0.24, 55, 105)ms`（约 55–105ms），越接近档位吸附越快；④**前端代码精简**：去掉冗余拖拽锁档状态变量与重复样式计算。单元测试 **11/11** 通过。
 DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底栏提供 **`300K` / `600K` / `1M`** 三档手动窗口。**v0.2.15 起彻底移除 Auto**，只保留手动档，避免自动换档打穿提示词前缀缓存。
 
 - **只影响当前会话**：通过 `AsyncLocalStorage` 在 `prepareCall` 和 `resolveModelInfo`（含压缩摘要子调用）里按会话 ID 临时替换 `contextWindow`，**绝不写入根 `cordis.patch.yml`**，也不改模型列表默认窗口。
 - **零运行时依赖、零构建脚本**：纯预构建 ESM（`lib/`），MIT 开源。
 
-## 界面预览（v0.2.22 最新实拍）
+## 界面预览（v0.2.26 最新实拍）
 
-以下 **v0.2.22** 界面图片全部取自本次更新后在家庭电脑正式 DSH 窗口实拍的全新截图（模型 `kimi-k3.2-flash`，`dsh-claude-style@0.25.0`），未拿旧版本截图复制充数（旧 `v0.2.21-live-*`、`v0.2.18-*` 等历史图已移入下方历史归档保留，文件不删除）：
+以下 **4 张 v0.2.26** 界面图片全部取自本版本在家庭电脑正式 DSH 窗口实拍的全新截图（`dsh-claude-style@0.25.0`），未拿旧版本截图改名充数（旧 `v0.2.22-live-*`、`v0.2.21-live-*`、`v0.2.18-*` 等历史图保留归档不删除，全部收在下方 `<details>` 历史归档区）：
 
 **1. 手动三档实拍对比（300K 左档 / 600K 居中 / 1M 右档弹窗实拍拼图）：**
 
-![v0.2.22 手动三档实拍拼图](./screenshots/v0.2.22-live-three-tiers.png)
+![v0.2.26 手动三档实拍拼图](./screenshots/v0.2.26-live-three-tiers.png)
 
-**2. 定制手型光标展示（直接取插件内嵌的同一份 SVG 手型路径渲染：左为悬停张开手 grab、右为按住拖动握紧手 grabbing；每侧同时展示 32px 原尺寸置于滑块轨道色背景的效果与矢量放大细节）：**
+**2. 光标说明（系统默认手光标）：**
 
-![v0.2.22 定制手型光标（张开手与握紧手）](./screenshots/v0.2.22-live-grab-cursor.png)
+- 鼠标移到滑块轨道、旋钮或预设按钮上时，显示的是**系统默认手型光标**（CSS `cursor: pointer` / `cursor: pointer !important`，在 Windows 即系统 `IDC_HAND` 链接手光标），插件代码内不再嵌入任何光标图片或自定义热点；
+- 外观完全跟随你电脑系统本身设置的鼠标方案与清晰度，原生锐利。
 
-- 光标为内嵌 SVG data URI（`32×32`，`viewBox="0 0 256 256"`），手型路径来自 Phosphor Icons（MIT），单 `<path>` 无内部杂线；
-- 白色手掌填充 `#ffffff`、细黑描边 `stroke-width="9"`（32px 实宽约 `1.125px`），圆角连接/线帽，热点 `(16, 14)` 位于掌心；
-- 悬停为张开手（`grab` 回退），按住拖动时 `data-dragging="true"` 触发握拳手规则（真正的握拳 path + `grabbing` 回退），松手恢复张开手。
-
-**3. 三档弹窗单独高清实拍（2 倍裁剪，含档位高亮与“本会话临时窗口”开关）：**
+**3. 三档弹窗单独高清实拍（含杠杆位置、点阵条带与“本会话临时窗口”开关）：**
 
 | 手动 300K（左档杠杆） | 手动 600K（居中杠杆） |
 | --- | --- |
-| ![手动 300K 弹窗](./screenshots/v0.2.22-live-300k.png) | ![手动 600K 弹窗](./screenshots/v0.2.22-live-600k.png) |
+| ![手动 300K 弹窗](./screenshots/v0.2.26-live-300k.png) | ![手动 600K 弹窗](./screenshots/v0.2.26-live-600k.png) |
 
 **手动 1M（右档杠杆，长上下文拉满）：**
 
-![手动 1M 弹窗](./screenshots/v0.2.22-live-1m.png)
+![手动 1M 弹窗](./screenshots/v0.2.26-live-1m.png)
 
 <details>
 <summary>历史版本截图归档（v0.2.21 / v0.2.18 及更早版本实拍，仅存档，不代表当前版本）</summary>
+
+以下 v0.2.22 历史实拍图仅作归档（其中 grab-cursor 图展示的内嵌 Phosphor 手光标已在 v0.2.26 移除，当前已改为系统默认手光标），文件保留不删除：
+
+![v0.2.22 手动三档实拍拼图](./screenshots/v0.2.22-live-three-tiers.png)
+
+![v0.2.22 定制手型光标（张开手与握紧手）](./screenshots/v0.2.22-live-grab-cursor.png)
+
+![手动 1M 弹窗](./screenshots/v0.2.22-live-1m.png)
+
 
 以下 `v0.2.21-live-*` 图片属于 v0.2.21 历史版本（旧粗边手型光标已被 v0.2.22 取代），文件保留归档不删除：
 
@@ -70,8 +76,8 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 - 轨道从左到右三个档位：**`300K`（最左）→ `600K` → `1M`（最右）**。
 - 支持三种操作方式，手感一致：
   - **悬停弹出（v0.2.10 起）**：鼠标移到按钮上即自动弹出面板；移入面板保持展开，移出按钮和面板约 0.3 秒后自动收起；点击按钮则固定展开（再点一次、按 `Esc` 或点面板外部都会关闭）。从思考强度按钮移过来时，即使对方弹窗还在收起尾巴，本按钮也会持续重试直到立即弹出（v0.2.14 修复）。
-  - **拖旋钮（v0.2.21 定稿拖动规则，沿用至 v0.2.22）**：鼠标指向哪一档，滑块就滑向哪一档（同一次按住不松手可在多档间连续左右来回跟随）；旋钮始终只向精确档位坐标吸附，绝不停在两个档位中间（即使指针停在两档正中间，也会落到中点右侧/对应最近档位点，不会悬停缝隙）。拖动轨道时鼠标为**细黑边张开抓手**，按住变为**握紧拳头手**（v0.2.22 已修复握拳图形与路径）。
-  - **磁吸滑行手感（v0.2.6 起）**：旋钮滑向目标档位时**越远离档位越慢、越接近档位越快**（前段慢起步、临近档位加速吸附落位），且整体更快——相邻档约 `177ms`、跨全轨约 `252ms`（此前为 `279ms` / `385ms`）。
+  - **拖旋钮（v0.2.21 定稿拖动规则，沿用至 v0.2.26）**：鼠标指向哪一档，滑块就滑向哪一档（同一次按住不松手可在多档间连续左右来回跟随）；旋钮始终只向精确档位坐标吸附，绝不停在两个档位中间。拖动时鼠标为系统默认手光标（CSS `cursor: pointer`），跟 Windows 链接手光标一致。
+  - **磁吸滑行手感（55–105ms）**：旋钮滑向目标档位采用凸缓动 `0.62p + 0.38p²` 与自适应时长 `clamp(46 + dist × 0.24, 55, 105)ms`（越接近档位吸附越快），点底部预设按钮同样平滑落档。
   - **点预设按钮**：弹窗下方 `300K` / `600K` / `1M` 三个按钮直接点击切换。
   - **键盘**：聚焦轨道后用 `←` / `→`（或 `↓` / `↑`）逐档移动，`Home` 到 300K，`End` 到 1M。
 
@@ -89,8 +95,8 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 ### 4. 圆点矩阵与火星动效（不遮挡圆点）
 
-- **指针指向最近档 + 精确落档（v0.2.21 起定稿、v0.2.22 沿用，取代旧版 `MAGNET_SMOOTH` 连续磁吸曲线）**：拖动时由 `dragDetentIndex` 按指针在轨道可用行程中的位置计算指向档位索引，直接滑向该档精确坐标；同一次按压支持跨多档连续往返跟随，每次落点都是精确档位点（绝不停在档位之间）。松手提交最终指向档位并触发杠杆轮廓火星。
-- **细黑描边 Phosphor 手型光标（v0.2.22）**：轨道 `.dscg-track` 与内部子元素使用内嵌 `32×32` SVG 张开手光标（`16 14, grab`，Phosphor `hand-fill` path，白填充 `#ffffff` + 细黑描边 `stroke-width="9"` ≈ 1.125px）；`data-dragging="true"` 时 `.dscg-track[data-dragging="true"]`、`[data-dragging="true"] *` 与 `html:has(...)` 三条规则全部使用真正的握拳手 path（Phosphor `hand-grabbing-fill`）+ `16 14, grabbing`，优先级均高于轨道默认 grab 规则，松手即恢复张开手。
+- **指针指向最近档 + 精确落档（v0.2.21 起定稿、v0.2.26 沿用，取代旧版 `MAGNET_SMOOTH` 连续磁吸曲线）**：拖动时由 `dragDetentIndex` 按指针在轨道可用行程中的位置计算指向档位索引，直接滑向该档精确坐标；同一次按压支持跨多档连续往返跟随，每次落点都是精确档位点（绝不停在档位之间）。松手提交最终指向档位并触发杠杆轮廓火星。
+- **系统默认手光标（v0.2.26 起）**：轨道 `.dscg-track` 与内部子元素、按住拖拽态统一为 `cursor: pointer !important`（Windows 下即系统 `IDC_HAND` 原生链接手光标），工具栏按钮、预设按钮与开关同样使用 `cursor: pointer`；跟随系统光标方案与 DPI，不内嵌任何光标图片。
 - **6 行 × Ø3.1 圆点矩阵（v0.2.15）**：每个点是半径 `1.55px` 的实心圆，行距 `4.0px`、列距 `5.0px`，条带高度不变；未点亮空位透出淡灰底（`rgba(15,23,42,0.08)`），与弹窗背景自然融合。
 - **手动 300K / 600K / 1M（全轨均匀概率的滚动点阵带）**：整条轨道、6 行、每个网格的生成概率完全一致；每个网格要么有一颗圆点，要么为空透出淡灰底；旋钮右侧仍为灰色空槽（1M 满轨）。
   - 密度按档位分级：**300K 30%**、**600K 50%**、**1M 70%**；
@@ -144,7 +150,7 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 一条命令即可（`dsh` 会自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.22/dsh-context-gear-0.2.22.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.26/dsh-context-gear-0.2.26.tgz
 ```
 
 也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`。
@@ -167,7 +173,7 @@ Session-scoped context window switcher for DeepSeek Harness with three manual ge
 
 ```sh
 # Recommended: install prebuilt tarball from GitHub Release (no git or build scripts required)
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.22/dsh-context-gear-0.2.22.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.26/dsh-context-gear-0.2.26.tgz
 
 # Or install from source (requires local git with direct access to github.com):
 # dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
@@ -203,33 +209,37 @@ dsh plugin --profile desktop remove dsh-context-gear
     minimumWindow: 128000    # 内部安全预算下限（tokens，范围 32768–262144；兼容保留）
 ```
 
+## 更新记录
+
+- **v0.2.26（2026-12-31）**：①**光标改为系统默认手光标**：`.dscg-track`、`.dscg-track *` 与 `data-dragging="true"` 全局规则统一改为 `cursor: pointer !important`，工具栏按钮、预设档位按钮与开关恢复原生 `cursor: pointer`，删除全部内嵌手型光标图片变量与 SVG data URI；②**保持精确落点与快速滑行**：指针最近档映射保持“指哪档滑哪档、同次按住连续跨档、绝不停缝隙”，滑行时长 `clampNum(46 + dist * 0.24, 55, 105)`ms、凸缓动 `0.62p + 0.38p²`；③**精简前端交互代码**，移除多余的指针起始坐标状态；④更新测试为系统手光标契约，`tests/manual.test.mjs` **11/11 通过**，重拍 4 张本版真机实拍图。
+- **v0.2.23–v0.2.25（2026-12-31，内部迭代版本）**：针对拖动档位跟随、滑行速度与光标样式做了多轮内部试验（曾试验内嵌手型光标与热点调整），最终在 v0.2.26 定稿收敛为**系统默认手光标（无自定义图片）**与快速精确落点滑行。
+- **v0.2.22（2026-12-31）**：曾采用细黑描边 Phosphor 手型光标并修复按住时光标图形优先级；拖动三规则自 v0.2.21 定稿沿用至今。**注：内嵌手型光标已在 v0.2.26 被系统默认光标取代。**
+- **v0.2.15–v0.2.21**：彻底移除 Auto 上下文模式（仅保留 `300K / 600K / 1M` 手动档，避免打穿提示词前缀缓存）；引入 6 行紧凑圆点矩阵、横向滚动条带、落档撞击杠杆轮廓火星、悬停即弹出与切档 320ms 平滑过渡。
+
 ## 开发与测试
 
 ```bash
 npm test   # 等价于 node --test tests/*.test.mjs
 ```
 
-`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.22` 源码实测 **`tests/manual.test.mjs` 11 项全部通过**，覆盖：
+`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.26` 源码实测 **`tests/manual.test.mjs` 11 项全部通过**，覆盖：
 
 - 档位解析与默认值、手动窗口与有效窗口计算、旧 `autoByDefault` 强制关闭；
-- `maxTokens` 输出预算拟合（只减不增并保留余量）；
-- HTTP `set` 手动换档、`auto:true` 返回 400 且状态不变、只暴露 3 个手动预设；
-- 多会话 `prepareCall` / `resolveModelInfo` ALS 隔离与调用方 `configure` 组合；
-- 上游超窗不偷偷改手动档位；
-- 卸载精确还原原型属性描述符并注销 HTTP 路由；
-- 前端源码契约：6 行圆点、点半径 1.55、行距 4.0、无 Auto 控件，以及指针指向档位落点映射与 Phosphor 细黑描边张开手/握拳手光标契约（含 grabbing 规则必须使用握拳 path 断言）。
+- `maxTokens` 输出预算拟合、HTTP 手动换档、`auto:true` 返回 400；
+- 多会话 `prepareCall` / `resolveModelInfo` ALS 隔离与上游超窗不改档；
+- 卸载精确还原原型属性描述符；前端 6 行圆点契约、指针落点映射与系统默认手光标（`cursor: pointer`、无自定义光标图片）契约。
 
-## v0.2.22 真机实测记录（2026-12-31，家庭主机 DESKTOP-A50L6OQ Windows）
+## v0.2.26 真机实测记录（2026-12-31，家庭电脑 Windows）
 
-- **单元测试**：`node --test tests/manual.test.mjs` **11/11 通过**（含 5 处光标规则 `stroke-width="9"` 细黑边、热点 `16 14`、grabbing 三条规则必须使用握拳 path `M216,104v48` 且不得混入张开手 path 的契约断言）。
-- **装机生效**：`v0.2.22` 已打包进本机 desktop profile 并重启 DSH 加载，前端 `.dscg-track` 计算样式确认携带 `stroke-width="9"` 与 `16 14` 新热点。
-- **光标规则浏览器计算样式（getComputedStyle）实测**：把真实 `.dscg-track` 及内部子元素放入页面运行环境中读取最终计算样式——未按住（`data-dragging` 非 true）时轨道与子元素均为张开手 path（`M216,64v90`，`open=true, sw9=true`）；设置 `data-dragging="true"` 后轨道与子元素 computed cursor **均切实变为握拳手 path**（`M216,104v48`，`fist=true`），松手恢复张开手。v0.2.21 中“grabbing 规则贴错张开手 path 导致按住仍是张开手”的问题已彻底消除。
-- **档位切换与精确落点实测**：在正式窗口通过点击弹窗预设按钮切换 `300K / 600K / 1M`，`window.__dshContextGear.getState().gear` 精确返回 `300000 / 600000 / 1000000`，旋钮分别精确吸附在左档、居中、右档档位点（与轨道中心公式 `calc(ratio*100% + 8 - ratio*16px)` 一致），拍完验证图后已恢复初始档位与弹窗关闭状态。
-- **说明（如实）**：本次手型光标展示图为插件内嵌同一份 SVG 路径的矢量渲染图（非 Win32 屏幕抓取的鼠标光标截图），滑块界面图为家庭电脑正式 DSH 窗口本次实时截取的弹窗实拍。
+- **单元测试**：`node --test tests/manual.test.mjs` **11/11** 通过，包含系统手光标契约断言：不含自定义光标 CSS 变量与内嵌光标图片、无 `cursor: default` 残留、轨道与子元素及拖拽态均为 `cursor: pointer !important`。
+- **装机生效**：`v0.2.26` 在本机 desktop profile 运行并重启 DSH 后正常加载；手动切换 300K / 600K / 1M 后状态与显示同步，截图完成后已恢复初始 300K 与弹窗关闭状态。
+- **光标计算样式实测**：在正式窗口页面内读取弹窗中 `.dscg-track` 的 `getComputedStyle(el).cursor`，实测返回 **`"pointer"`**（Windows 原生链接手光标）；源码中自定义光标变量与内嵌图片数量均为 **0**。
+- **落点精度**：点击 `300K` / `600K` / `1M` 后旋钮分别精确停在左、中、右档位点（`300000` / `600000` / `1000000`），拖动时按指针目标档位落点、绝不停在中间缝隙。
+- **图片说明**：当前展示的 4 张 `v0.2.26-live-*` 均为本次在家庭电脑正式 DSH 窗口实时截取的弹窗实拍；系统鼠标指针本身不在屏幕截图内，历史版本的合成手型展示图仅保留在上方历史归档区。
 
 ## 致谢
 
-- 手型光标路径来自 [Phosphor Icons](https://github.com/phosphor-icons/core)（`hand-fill` / `hand-grabbing-fill`），采用 **MIT License** 授权，内嵌分发符合其许可条款。
+- v0.2.26 起鼠标光标为操作系统原生手光标（CSS `cursor: pointer` 调用系统 `IDC_HAND`），不再内嵌任何第三方光标图片；历史版本曾使用 Phosphor Icons（MIT）手型路径仅作为归档记录。
 
 ## License
 

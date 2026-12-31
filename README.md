@@ -1,26 +1,47 @@
 # Context Gear（`dsh-context-gear`）
 
-**当前版本：v0.2.18**（2026-12-31）——拖动改为按方向逐档吸附：滑块不再跟着鼠标连续走，鼠标向左拖即平滑吸附到左边相邻档位（如 1M→600K→300K），向右拖反之，每移动 DRAG_STEP_PX=14px 触发一档；松手落定当前档位并触发杠杆轮廓火星。
+**当前版本：v0.2.21**（2026-12-31）——拖动规则与光标体验定稿：①**鼠标指到哪个档位，滑块就滑到哪个档位**：按指针位置相对各档位中心的中点分界实时计算指向档位（`dragDetentIndex`），同一次按住不松手可以连续在 300K / 600K / 1M 之间来回跨档跟随，不再“一托冲最右”、也不再卡在某个档位不跟随；②**滑块绝不停在两个档位中间**：每次换档只调 `snapToIdx(idx)` 滑向 `posToX(idx, span)` 精确档位坐标，松手提交鼠标最终指向档位并触发杠杆轮廓火星，指针停在两档中点也精确落在某一档；③**黑描边抓手光标（与 Effort Gear 一致）**：鼠标移到滑块轨道任意位置都会变成**带黑色描边的张开抓手**（白色手掌填充 `#ffffff` + `2.2px` 黑色外轮廓描边 + `1.5px` 指缝内描边，浅色/深色背景下都清晰可见），按住拖动切换为**带黑色描边的握紧抓手**（`grabbing`），松手恢复张开抓手。
 DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底栏提供 **`300K` / `600K` / `1M`** 三档手动窗口。**v0.2.15 起彻底移除 Auto**，只保留手动档，避免自动换档打穿提示词前缀缓存。
 
 - **只影响当前会话**：通过 `AsyncLocalStorage` 在 `prepareCall` 和 `resolveModelInfo`（含压缩摘要子调用）里按会话 ID 临时替换 `contextWindow`，**绝不写入根 `cordis.patch.yml`**，也不改模型列表默认窗口。
 - **零运行时依赖、零构建脚本**：纯预构建 ESM（`lib/`），MIT 开源。
 
-## 界面预览
+## 界面预览（v0.2.21 最新实拍）
 
-以下为当前版本 v0.2.18 的界面实拍（界面与 v0.2.15 相同）（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
+以下 **v0.2.21** 图片全部取自本次更新后的正式 DSH 窗口实拍（模型 `kimi-k3.2-flash`，`dsh-claude-style@0.25.0`），未拿旧版本截图复制充数（旧 `v0.2.18-*` 等历史图已移入下方历史归档保留，文件不删除）：
+
+**1. 手动三档实拍对比（300K 绿点 30% / 600K 青点 50% / 1M 蓝点 70%，弹窗与底栏档位同步同框）：**
+
+![v0.2.21 手动三档实拍拼图](./screenshots/v0.2.21-live-three-tiers.png)
+
+**2. 黑描边抓手光标实测（Windows 系统真实光标句柄 GetCursorInfo + CopyIcon 原生绘制，左：思考强度悬停张开抓手；中：按住拖动握紧抓手；右：上下文悬停张开抓手，每组左为系统原尺寸、右为放大细节展示）：**
+
+![v0.2.21 黑描边抓手光标 Win32 实测](./screenshots/v0.2.21-live-grab-cursor.png)
+
+**3. 三档弹窗单独高清实拍（2 倍裁剪，含档位高亮、“本会话临时窗口”开关与底栏按钮同框）：**
 
 | 手动 300K（省额度优先） | 手动 600K（均衡） |
 | --- | --- |
-| ![手动 300K 弹窗](./screenshots/v0.2.18-300k.png) | ![手动 600K 弹窗](./screenshots/v0.2.18-600k.png) |
+| ![手动 300K 弹窗](./screenshots/v0.2.21-live-300k.png) | ![手动 600K 弹窗](./screenshots/v0.2.21-live-600k.png) |
 
-**手动 1M（长上下文拉满，满轨 6 行点阵带）：**
+**手动 1M（长上下文拉满，70% 密度满轨滚动点阵带）：**
 
-![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.18-1m.png)
+![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.21-live-1m.png)
 
-**三档落档撞击火星实拍（小圆点从杠杆轮廓向外四散，300K 12 颗 / 600K 32 颗 / 1M 64 颗）：**
+<details>
+<summary>历史版本截图归档（v0.2.18 及更早版本实拍，仅存档，不代表当前版本）</summary>
 
-![三档落档撞击火星对比](./screenshots/v0.2.18-burst-3gears.png)
+以下 `v0.2.18-*` 图片属于历史版本（其中部分与更早版本字节相同，不再作为当前版本预览展示），文件保留归档不删除：
+
+![历史归档：v0.2.18 300K](./screenshots/v0.2.18-300k.png)
+
+![历史归档：v0.2.18 600K](./screenshots/v0.2.18-600k.png)
+
+![历史归档：v0.2.18 1M](./screenshots/v0.2.18-1m.png)
+
+![历史归档：v0.2.18 三档火星](./screenshots/v0.2.18-burst-3gears.png)
+
+</details>
 
 ---
 
@@ -31,7 +52,7 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 - 轨道从左到右三个档位：**`300K`（最左）→ `600K` → `1M`（最右）**。
 - 支持三种操作方式，手感一致：
   - **悬停弹出（v0.2.10 起）**：鼠标移到按钮上即自动弹出面板；移入面板保持展开，移出按钮和面板约 0.3 秒后自动收起；点击按钮则固定展开（再点一次、按 `Esc` 或点面板外部都会关闭）。从思考强度按钮移过来时，即使对方弹窗还在收起尾巴，本按钮也会持续重试直到立即弹出（v0.2.14 修复）。
-  - **拖旋钮**：带磁吸定位，拖到档位之间松手会吸附到最近档位；按住拖动时顶部标题实时预览目标档位。
+  - **拖旋钮（v0.2.21 定稿）**：鼠标指向哪一档，滑块就滑向哪一档（同一次按住不松手可在多档间连续左右来回跟随）；旋钮始终只向精确档位坐标吸附，绝不停在两个档位中间（即使指针停在两档正中间，也会落到中点右侧/对应最近档位点，不会悬停缝隙）。拖动轨道时鼠标为**黑描边抓手**，按住变为**黑描边握紧抓手**。
   - **磁吸滑行手感（v0.2.6 起）**：旋钮滑向目标档位时**越远离档位越慢、越接近档位越快**（前段慢起步、临近档位加速吸附落位），且整体更快——相邻档约 `177ms`、跨全轨约 `252ms`（此前为 `279ms` / `385ms`）。
   - **点预设按钮**：弹窗下方 `300K` / `600K` / `1M` 三个按钮直接点击切换。
   - **键盘**：聚焦轨道后用 `←` / `→`（或 `↓` / `↑`）逐档移动，`Home` 到 300K，`End` 到 1M。
@@ -50,8 +71,8 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 ### 4. 圆点矩阵与火星动效（不遮挡圆点）
 
-- **连续磁吸档位手感（v0.2.17）**：拖动时旋钮按单调磁吸曲线连续移动（`MAGNET_SMOOTH=0.9`），经过档位时平滑减速并吸附，档位之间加速通过，不瞬移；松手仍磁吸落档并触发轮廓火星。
-- **拖拽连续跟手（v0.2.16）**：拖动时不再逐档触发离散吸附滑行动画，解决拖动滞后卡顿。：拖动旋钮时直接跟随指针连续移动，不再逐档触发磁吸滑行动画；松手后仍按磁吸滑行落档并触发撞击火星，解决拖动明显滞后的卡顿。
+- **指针指向最近档 + 精确落档（v0.2.21 起，取代旧版 `MAGNET_SMOOTH` 连续磁吸曲线）**：拖动时由 `dragDetentIndex` 按指针在轨道可用行程中的位置计算指向档位索引，直接滑向该档精确坐标；同一次按压支持跨多档连续往返跟随，每次落点都是精确档位点（绝不停在档位之间）。松手提交最终指向档位并触发杠杆轮廓火星。
+- **黑描边抓手光标（v0.2.21）**：轨道 `.dscg-track` 使用内嵌 SVG 黑描边抓手光标（`url("data:image/svg+xml,...") 16 12, grab` / `grabbing`），拖动时通过 `.dscg-track[data-dragging="true"]` 与根节点状态联动保持握紧抓手光标不丢失。
 - **6 行 × Ø3.1 圆点矩阵（v0.2.15）**：每个点是半径 `1.55px` 的实心圆，行距 `4.0px`、列距 `5.0px`，条带高度不变；未点亮空位透出淡灰底（`rgba(15,23,42,0.08)`），与弹窗背景自然融合。
 - **手动 300K / 600K / 1M（全轨均匀概率的滚动点阵带）**：整条轨道、6 行、每个网格的生成概率完全一致；每个网格要么有一颗圆点，要么为空透出淡灰底；旋钮右侧仍为灰色空槽（1M 满轨）。
   - 密度按档位分级：**300K 30%**、**600K 50%**、**1M 70%**；
@@ -105,7 +126,7 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 一条命令即可（`dsh` 会自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.16/dsh-context-gear-0.2.16.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.21/dsh-context-gear-0.2.21.tgz
 ```
 
 也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`。
@@ -128,7 +149,7 @@ Session-scoped context window switcher for DeepSeek Harness with three manual ge
 
 ```sh
 # Recommended: install prebuilt tarball from GitHub Release (no git or build scripts required)
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.16/dsh-context-gear-0.2.16.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.21/dsh-context-gear-0.2.21.tgz
 
 # Or install from source (requires local git with direct access to github.com):
 # dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
@@ -170,7 +191,7 @@ dsh plugin --profile desktop remove dsh-context-gear
 npm test   # 等价于 node --test tests/*.test.mjs
 ```
 
-`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.16` 源码实测 **`tests/manual.test.mjs` 9 项全部通过**，覆盖：
+`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.21` 源码实测 **`tests/manual.test.mjs` 11 项全部通过**，覆盖：
 
 - 档位解析与默认值、手动窗口与有效窗口计算、旧 `autoByDefault` 强制关闭；
 - `maxTokens` 输出预算拟合（只减不增并保留余量）；
@@ -178,7 +199,13 @@ npm test   # 等价于 node --test tests/*.test.mjs
 - 多会话 `prepareCall` / `resolveModelInfo` ALS 隔离与调用方 `configure` 组合；
 - 上游超窗不偷偷改手动档位；
 - 卸载精确还原原型属性描述符并注销 HTTP 路由；
-- 前端源码契约：6 行圆点、点半径 1.55、行距 4.0、无 Auto 控件。
+- 前端源码契约：6 行圆点、点半径 1.55、行距 4.0、无 Auto 控件，以及指针指向档位落点映射与黑描边抓手/握紧光标契约。
+
+## v0.2.21 真机实测记录（2026-12-31，家庭主机 Windows）
+
+- **单元测试**：`node --test tests/*.test.mjs` **11/11 通过**。
+- **Windows 真光标层验证（非仅检查 CSS 字符串）**：通过 Win32 `SendInput` 绝对坐标移动真实鼠标到轨道上方，`GetCursorInfo` 读取到自定义 `HCURSOR` 且热点精确为 `(16, 12)`（非系统箭头 `(1,0)`、非系统手 `(8,0)`），用 `DrawIconEx` 绘制确认为**带黑色描边的白手掌张开抓手**；按住轨道拖动时 `data-dragging="true"` 生效并切换为**黑描边握紧抓手**光标，松开后恢复 `grab`。
+- **三条拖动规则实测**：同一次按住鼠标不松手，指针依次从 `300K` 移向 `600K` 再移向 `1M`，旋钮位置精确落在 `0px → 112px → 224px`（精确档位点序列 `[0, 112, 224]`），全程跟随鼠标换档、不卡第一档、不直接冲最右；把指针停在相邻两档正中间的分界线上，旋钮也精确停在 `112px`（600K 档位点），**绝不停在两个档位中间**。
 ## License
 
 [MIT](./LICENSE)

@@ -1,7 +1,7 @@
 {
   "name": "dsh-context-gear",
-  "version": "0.2.18",
-  "description": "Session-scoped manual context window switch (300K/600K/1M) with 6-row round-dot belt for DeepSeek Harness, compatible with dsh-claude-style.",
+  "version": "0.2.21",
+  "description": "Session-scoped manual context window switch (300K/600K/1M) for DeepSeek Harness: pointer-following nearest-detent drag with exact landing, black-outlined grab/grabbing cursor, 6-row round-dot belt and tier-scaled sparks, compatible with dsh-claude-style.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",

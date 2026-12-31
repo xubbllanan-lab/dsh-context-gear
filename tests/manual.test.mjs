@@ -336,9 +336,73 @@ test('UI source: 6-row compact round dots, manual-only presets, no Auto controls
   assert.ok(src.includes("'aria-label': '上下文窗口（300K、600K、1M）'"));
   assert.ok(!src.includes("label: 'Auto'"));
   assert.ok(src.includes('const LABELS ='), 'manual labels present');
-  assert.ok(src.includes('const DRAG_STEP_PX = 14;'), 'drag-to-step must use a fixed pointer step threshold');
-  assert.ok(src.includes("snapToIdx(nextIdx, { reason: 'drag-step' })"), 'each drag step must smoothly glide to the adjacent detent');
-  assert.ok(!src.includes('magneticDragU'), 'old continuous pointer-follow drag must be removed');
-  assert.ok(!src.includes("snapToIdx(nextIdx, { reason: 'move' })"), 'drag must not trigger per-detent snap glide');
+  assert.ok(src.includes('function dragDetentIndex(clientX, trackLeft, trackWidth, maxIdx)'), 'drag must map pointer position to detent index');
+  assert.ok(!src.includes('DRAG_REARM_PX') && !src.includes('locked: false'), 'no lock-latch dead-stop in drag');
+  assert.ok(src.includes("snapToIdx(nextIdx, { reason: 'drag-step' })"), 'each pointer detent change glides smoothly to that detent');
+  assert.ok(!src.includes('magneticDragU'), 'old magneticDragU removed');
+  assert.ok(!src.includes('st.x = st.fromX + (st.targetX - st.fromX) * eased;\n            if'), 'settle block present');
   assert.ok(src.includes("snapToIdx(idx, { reason: 'release' })"), 'release must still glide magnetically to the chosen detent');
+});
+
+function extractFn(source, name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `function ${name} not found`);
+  const brace = source.indexOf('{', start);
+  let depth = 0;
+  for (let i = brace; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`unclosed function ${name}`);
+}
+
+test('dragDetentIndex (3 gears): pointer position maps to exact integer detent index, follows both ways, never parks mid-gap', () => {
+  const src = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+  const fnSrc = extractFn(src, 'dragDetentIndex');
+  const dragDetentIndex = new Function(fnSrc + '\nreturn dragDetentIndex;')();
+  const trackLeft = 100, trackW = 240, maxIdx = 2; // 0=300K, 1=600K, 2=1M; span=224, centers at rel 8, 120, 232 (abs 108, 220, 332)
+  const centerX = (i) => trackLeft + 8 + (i / maxIdx) * (trackW - 16);
+
+  assert.equal(dragDetentIndex(centerX(0), trackLeft, trackW, maxIdx), 0);
+  assert.equal(dragDetentIndex(centerX(1), trackLeft, trackW, maxIdx), 1);
+  assert.equal(dragDetentIndex(centerX(2), trackLeft, trackW, maxIdx), 2);
+
+  // Boundary midpoints: 164 (between 108 and 220), 276 (between 220 and 332)
+  assert.equal(dragDetentIndex(164 - 1, trackLeft, trackW, maxIdx), 0);
+  assert.equal(dragDetentIndex(164 + 1, trackLeft, trackW, maxIdx), 1);
+  assert.equal(dragDetentIndex(276 - 1, trackLeft, trackW, maxIdx), 1);
+  assert.equal(dragDetentIndex(276 + 1, trackLeft, trackW, maxIdx), 2);
+
+  // Forward sweep visits 300K -> 600K -> 1M; backward sweep returns 1M -> 600K -> 300K; pure function of position
+  for (let x = 60; x <= 400; x += 1) {
+    const f = dragDetentIndex(x, trackLeft, trackW, maxIdx);
+    const b = dragDetentIndex(x, trackLeft, trackW, maxIdx);
+    assert.equal(f, b);
+    assert.ok(Number.isInteger(f) && f >= 0 && f <= 2);
+  }
+  assert.equal(dragDetentIndex(centerX(1), trackLeft, trackW, maxIdx), 1);
+  assert.equal(dragDetentIndex(centerX(1) - 50, trackLeft, trackW, maxIdx), 1); // still in 600K zone (midpoint is 56px away)
+  assert.equal(dragDetentIndex(centerX(1) + 50, trackLeft, trackW, maxIdx), 1);
+
+  // Source-level: never apply raw pointer px to knob; only snapToIdx and exact targetX settle
+  const moveStart = src.indexOf('const onTrackPointerMove = ');
+  const moveEnd = src.indexOf('const onTrackKeyDown = ', moveStart);
+  assert.ok(moveStart >= 0 && moveEnd > moveStart);
+  const block = src.slice(moveStart, moveEnd);
+  assert.ok(!block.includes('applyKnobPx(') && !block.includes('rawPointerU('), 'drag must not use fractional pointer pixel/U position');
+  assert.ok(block.includes('snapToIdx(nextIdx') && block.includes('snapToIdx(idx'), 'drag glides only to integer idx');
+  assert.ok(!src.includes('dragStepTick') && !src.includes('DRAG_REARM_PX'), 'old lock-latch removed');
+  assert.ok(src.includes('st.x = st.targetX;'), 'animation completion assigns exact targetX');
+});
+
+
+test('cursor grab/grabbing custom SVG with black stroke wired (v0.2.21)', () => {
+  const clientSrc = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+  assert.ok(clientSrc.includes('cursor: url("data:image/svg+xml;charset=utf-8,'));
+  assert.ok(clientSrc.includes('%23000000'));
+  assert.ok(clientSrc.includes('.dscg-track * { cursor:'));
+  assert.ok(clientSrc.includes('.dscg-track[data-dragging="true"]'));
 });

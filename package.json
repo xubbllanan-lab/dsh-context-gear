@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-gear",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Session-scoped manual context window switch (300K/600K/1M) with 6-row round-dot belt for DeepSeek Harness, compatible with dsh-claude-style.",
   "license": "MIT",
   "type": "module",

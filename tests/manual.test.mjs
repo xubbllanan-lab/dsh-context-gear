@@ -336,9 +336,9 @@ test('UI source: 6-row compact round dots, manual-only presets, no Auto controls
   assert.ok(src.includes("'aria-label': '上下文窗口（300K、600K、1M）'"));
   assert.ok(!src.includes("label: 'Auto'"));
   assert.ok(src.includes('const LABELS ='), 'manual labels present');
-  assert.ok(src.includes("p.mode = 'drag'"), 'dragging must move continuously with pointer');
-  assert.ok(src.includes('posToX(magneticDragU(pU), sp)'), 'dragging must use smooth magnetic detent map');
-  assert.ok(src.includes('const MAGNET_SMOOTH = 0.9;'), 'magnetic detent map must stay monotonic (le < 1), no teleport');
+  assert.ok(src.includes('const DRAG_STEP_PX = 14;'), 'drag-to-step must use a fixed pointer step threshold');
+  assert.ok(src.includes("snapToIdx(nextIdx, { reason: 'drag-step' })"), 'each drag step must smoothly glide to the adjacent detent');
+  assert.ok(!src.includes('magneticDragU'), 'old continuous pointer-follow drag must be removed');
   assert.ok(!src.includes("snapToIdx(nextIdx, { reason: 'move' })"), 'drag must not trigger per-detent snap glide');
   assert.ok(src.includes("snapToIdx(idx, { reason: 'release' })"), 'release must still glide magnetically to the chosen detent');
 });

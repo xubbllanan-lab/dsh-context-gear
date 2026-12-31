@@ -7,7 +7,7 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 ## 界面预览
 
-以下为当前版本 v0.2.15 真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
+以下为当前版本 v0.2.16 的界面实拍（界面与 v0.2.15 相同）（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
 
 | 手动 300K（省额度优先） | 手动 600K（均衡） |
 | --- | --- |
@@ -49,6 +49,7 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 
 ### 4. 圆点矩阵与火星动效（不遮挡圆点）
 
+- **拖拽 1:1 跟手（v0.2.16）**：拖动旋钮时直接跟随指针连续移动，不再逐档触发磁吸滑行动画；松手后仍按磁吸滑行落档并触发撞击火星，解决拖动明显滞后的卡顿。
 - **6 行 × Ø3.1 圆点矩阵（v0.2.15）**：每个点是半径 `1.55px` 的实心圆，行距 `4.0px`、列距 `5.0px`，条带高度不变；未点亮空位透出淡灰底（`rgba(15,23,42,0.08)`），与弹窗背景自然融合。
 - **手动 300K / 600K / 1M（全轨均匀概率的滚动点阵带）**：整条轨道、6 行、每个网格的生成概率完全一致；每个网格要么有一颗圆点，要么为空透出淡灰底；旋钮右侧仍为灰色空槽（1M 满轨）。
   - 密度按档位分级：**300K 30%**、**600K 50%**、**1M 70%**；
@@ -102,7 +103,7 @@ DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底�
 一条命令即可（`dsh` 会自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.15/dsh-context-gear-0.2.15.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.16/dsh-context-gear-0.2.16.tgz
 ```
 
 也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`。
@@ -125,7 +126,7 @@ Session-scoped context window switcher for DeepSeek Harness with three manual ge
 
 ```sh
 # Recommended: install prebuilt tarball from GitHub Release (no git or build scripts required)
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.15/dsh-context-gear-0.2.15.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.16/dsh-context-gear-0.2.16.tgz
 
 # Or install from source (requires local git with direct access to github.com):
 # dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
@@ -167,7 +168,7 @@ dsh plugin --profile desktop remove dsh-context-gear
 npm test   # 等价于 node --test tests/*.test.mjs
 ```
 
-`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.15` 源码实测 **`tests/manual.test.mjs` 9 项全部通过**，覆盖：
+`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.16` 源码实测 **`tests/manual.test.mjs` 9 项全部通过**，覆盖：
 
 - 档位解析与默认值、手动窗口与有效窗口计算、旧 `autoByDefault` 强制关闭；
 - `maxTokens` 输出预算拟合（只减不增并保留余量）；

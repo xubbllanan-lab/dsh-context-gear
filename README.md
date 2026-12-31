@@ -1,92 +1,65 @@
 # Context Gear（`dsh-context-gear`）
 
-DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底栏提供 **`300K` / `600K` / `1M`** 三档手动窗口和按会话真实 token 自动选档的 **`Auto`**。
+DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底栏提供 **`300K` / `600K` / `1M`** 三档手动窗口。**v0.2.15 起彻底移除 Auto**，只保留手动档，避免自动换档打穿提示词前缀缓存。
 
 - **只影响当前会话**：通过 `AsyncLocalStorage` 在 `prepareCall` 和 `resolveModelInfo`（含压缩摘要子调用）里按会话 ID 临时替换 `contextWindow`，**绝不写入根 `cordis.patch.yml`**，也不改模型列表默认窗口。
 - **零运行时依赖、零构建脚本**：纯预构建 ESM（`lib/`），MIT 开源。
 
 ## 界面预览
 
-以下为当前版本 v0.2.14 真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
+以下为当前版本 v0.2.15 真实界面实拍（高清裁剪，仅保留思考强度按钮、本插件按钮、上下文圆环与本插件弹窗区域）：
 
-| Auto 自动调节（默认） | 手动 300K（省额度优先） |
+| 手动 300K（省额度优先） | 手动 600K（均衡） |
 | --- | --- |
-| ![Auto 自动调节弹窗](./screenshots/v0.2.14-auto.png) | ![手动 300K 弹窗](./screenshots/v0.2.14-300k.png) |
-| **手动 600K（均衡）** | **手动 1M（长上下文拉满）** |
-| ![手动 600K 弹窗](./screenshots/v0.2.14-600k.png) | ![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.14-1m.png) |
+| ![手动 300K 弹窗](./screenshots/v0.2.15-300k.png) | ![手动 600K 弹窗](./screenshots/v0.2.15-600k.png) |
+
+**手动 1M（长上下文拉满，满轨 6 行点阵带）：**
+
+![手动 1M 弹窗与满轨点阵带](./screenshots/v0.2.15-1m.png)
 
 **三档落档撞击火星实拍（小圆点从杠杆轮廓向外四散，300K 12 颗 / 600K 32 颗 / 1M 64 颗）：**
 
-![三档落档撞击火星对比](./screenshots/v0.2.14-burst-3gears.png)
-
-**工具栏按钮规则示意：**
-
-![工具栏按钮：Auto 与手动档对比](./screenshots/toolbar-buttons.png)
+![三档落档撞击火星对比](./screenshots/v0.2.15-burst-3gears.png)
 
 ---
 
 ## 核心功能
 
-### 1. 四位置磁吸旋钮 + 预设按钮（Auto 不锁滑块）
+### 1. 三位置磁吸旋钮 + 预设按钮（手动三档）
 
-- 轨道从左到右四个档位：**`Auto`（最左，0 位）→ `300K` → `600K` → `1M`（最右）**。
+- 轨道从左到右三个档位：**`300K`（最左）→ `600K` → `1M`（最右）**。
 - 支持三种操作方式，手感一致：
-  - **悬停弹出（v0.2.10 起）**：鼠标移到按钮上即自动弹出面板；移入面板保持展开，移出按钮和面板约 0.3 秒后自动收起；点击按钮则固定展开（再点一次、按 `Esc` 或点面板外部都会关闭）。
+  - **悬停弹出（v0.2.10 起）**：鼠标移到按钮上即自动弹出面板；移入面板保持展开，移出按钮和面板约 0.3 秒后自动收起；点击按钮则固定展开（再点一次、按 `Esc` 或点面板外部都会关闭）。从思考强度按钮移过来时，即使对方弹窗还在收起尾巴，本按钮也会持续重试直到立即弹出（v0.2.14 修复）。
   - **拖旋钮**：带磁吸定位，拖到档位之间松手会吸附到最近档位；按住拖动时顶部标题实时预览目标档位。
   - **磁吸滑行手感（v0.2.6 起）**：旋钮滑向目标档位时**越远离档位越慢、越接近档位越快**（前段慢起步、临近档位加速吸附落位），且整体更快——相邻档约 `177ms`、跨全轨约 `252ms`（此前为 `279ms` / `385ms`）。
-  - **点预设按钮**：弹窗下方 `Auto` / `300K` / `600K` / `1M` 四个按钮直接点击切换。
-  - **键盘**：聚焦轨道后用 `←` / `→`（或 `↓` / `↑`）逐档移动，`Home` 回 Auto，`End` 到 1M。
-- **Auto 与手动自由切换**：
-  - 在 Auto 下把旋钮拖到任一数值档（或点击 `300K` / `600K` / `1M` 预设），**直接切到该手动档锁定**（服务端落库为 `auto: false, gear: 对应档`）。
-  - 点 `Auto` 预设或把旋钮拖回最左 `Auto` 档，立即回到自动模式。
+  - **点预设按钮**：弹窗下方 `300K` / `600K` / `1M` 三个按钮直接点击切换。
+  - **键盘**：聚焦轨道后用 `←` / `→`（或 `↓` / `↑`）逐档移动，`Home` 到 300K，`End` 到 1M。
 
-### 2. Auto 逻辑：读真实 token 自动选档（带缓冲带、不锁死）
+### 2. 手动窗口与上游超窗
 
-Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量，按滞回阈值选档（升档线和降档线错开，避免在临界点反复横跳）：
+- **手动档位就是当前会话实际发送的上下文窗口**；换档后对当前会话立即生效，重启 DSH 或关闭“本会话临时窗口”开关则回到模型默认窗口。
+- **上游报 context length 超窗时绝不偷偷改你的档位**，只在弹窗给出橙色提示，由你手动降到安全档位。
+- 所选档位高于模型目录默认窗口时，状态行会提示超窗风险；请手动选不高于默认窗口的档位。
+- **Auto 已彻底移除（v0.2.15）**：宿主不再接受 `auto: true` 请求（返回 400）；旧配置里的 `autoByDefault` 一律按 `false` 处理；界面只保留 `300K / 600K / 1M`。
 
-| 当前 Auto 所在档 | 升到上一档 / 下一档条件 | 降档条件 |
-| --- | --- | --- |
-| 在 **300K** | 已用 **≥ 90K** → 升 600K；已用 **≥ 220K** → 升 1M | — |
-| 在 **600K** | 已用 **> 220K** → 升 1M | 已用 **< 60K** → 降 300K |
-| 在 **1M** | — | 已用 **< 170K**（且 ≥ 60K）→ 降 600K；已用 **< 60K** → 直接降 300K |
+### 3. 工具栏按钮文案规则
 
-- **点 Auto 当场实测落档**：每次用户**主动**点/拖选 Auto（哪怕本来就在 Auto 模式），宿主立即重新读取 `tokenMeter` 实测 token、清空之前学到的安全上限，并直接落到匹配档位——例如当前会话已用 `120K` 时重按 Auto，当场落到 `600K`，不再一律先跳 `300K`。（后台被动轮询只读取状态，不会擅自清除安全上限。）
-- **压力暂时测不到时**：保持当前 Auto 档位不乱动（例如刚开的新草稿还没发出请求、token 统计未就绪时）；每轮 `agent/pre-step` 测量会把本轮新收到、尚未写入会话的用户消息通过 `estimateMessage` 一并计入，不会因为少算本轮输入而落错档。
-- **弹窗实时解释“为什么这么选”**：状态行直接显示真实测量值与下一步规则，例如：
-  - `本会话已用 120K tokens → 自动选 600K（低于 60K 降 300K，超 220K 升 1M）`
-  - 超窗保护限幅中还会显示限幅值与“连续 5 轮正常放宽，或重按 Auto 重试”。
+- **临时窗口开启**：按钮显示 **`300K` / `600K` / `1M`**，无圆点。
+- **关闭“本会话临时窗口”开关**：立即停用本会话临时窗口覆盖、回到模型默认窗口；按钮保留当前数值并置灰；重新打开开关即恢复原来的档位。
 
-### 3. 上游超窗保护：自动降档 + 学得安全上限 + 自动/手动双恢复
+### 4. 圆点矩阵与火星动效（不遮挡圆点）
 
-仅在 **Auto 开启**时生效；**手动模式下遇到超窗报错绝不偷偷改你的档位**，只在弹窗给出橙色提示。
-
-1. **阶梯降档**：上游报 context length 超窗时，`1M → 600K → 300K` 逐级往下压，并记住本会话安全上限 `autoCeiling`，保证 Auto 不会马上又弹回刚被拒绝的窗口。
-2. **300K 档内安全限幅**：如果在上游限制下连 300K 都超，会在 300K 档内继续收紧内部安全预算 `240K → 192K → 150K → 128K`（下限为配置项 `minimumWindow`，默认 `128000`）。处于安全限幅（`safetyWindow`）时，工具栏按钮仍为绿色 `Auto`，但右侧圆点由绿色变为**琥珀色**。
-3. **连续正常自动放宽**：Auto 下**连续 5 轮请求正常**（无超窗、无中止/报错）就自动放宽一级限制——先把 300K 内限幅逐级放宽（`128K → 150K → 192K → 240K → 恢复满 300K`），再放宽档位上限 `autoCeiling`（`300K → 600K → 1M`）。任何一次报错或中止都会把连续正常计数清零重算。
-4. **原生窗口保护（Auto 任意档位）**：Auto 的生效窗口始终受本次请求的真实模型原生窗口封顶（`min(档位, safetyWindow, 原生窗口)`），覆盖 262K / 400K / 512K 等所有小中窗口——首轮请求、切换模型、`prepareCall` / `resolveModelInfo` 刚拿到适配器元数据时都先学习本次原生窗口再套档，不会发出大于模型能力的窗口；安全限幅放宽后也仍受原生窗口封顶。上游超窗后的降档按**实际生效窗口**（而非仅按档位标签）向下收紧，例如 600K 档被 262K 原生窗口封顶后超窗，会直接收紧到 240K，不会只把标签改回 300K 再用同样的 262K 重试一次。手动模式仍可强制选择高于原生窗口的档位（由上游报错提示）。
-5. **一键重试**：任何时候手动重按一次 `Auto`，立即清除已学到的 `autoCeiling` / `safetyWindow` 并重新实测 token 落档，给模型一次重新尝试的机会。
-
-### 4. 工具栏按钮文案规则
-
-- **临时窗口开启 + Auto 模式**：按钮显示绿色 **`Auto`**（`#15803d`）+ 右侧圆点（正常为绿点 `#22c55e`，超窗保护限幅中为琥珀色 `#f59e0b`）。悬停提示会写明当前 Auto 实际生效窗口（如 `Auto · 300K`）。
-- **临时窗口开启 + 手动模式**：按钮显示 **`300K` / `600K` / `1M`**，无圆点。
-- **关闭“本会话临时窗口”开关**：立即停用本会话临时窗口覆盖、回到模型默认窗口；按钮保留当前数值并置灰、去掉圆点；重新打开开关即恢复原来的档位/Auto 模式。
-
-### 5. 圆点矩阵与火星动效（不遮挡圆点）
-
-- **5 行 × Ø3.4 圆点矩阵**：每个点是半径 `1.7px` 的实心圆（与旧 3×3 小方格同墨量），未点亮空位透出淡灰底（`rgba(15,23,42,0.08)`），与弹窗背景自然融合。
-- **填充布局**：
-  - **Auto**：圆点满轨镜像排布（两侧向中间对称），整轨均匀绿色闪烁（保持原样，v0.2.9 未改动）。
-  - **手动 300K / 600K / 1M（v0.2.9 起：全轨均匀概率的滚动点阵带）**：整条轨道、5 行、每个网格的生成概率完全一致，不再有从左到右的疏密渐变、也不再依赖亮格子；每个网格要么有一颗圆点，要么为空透出淡灰底（`rgba(15,23,42,0.08)`）；旋钮右侧仍为灰色空槽（1M 满轨）。
-    - 密度按档位分级：**300K 30%**、**600K 50%**、**1M 70%**；
-    - 每档所有圆点固定用该档的深色（300K `#0b986e`、600K `#078eb0`、1M `#0932a5`），移动全程颜色、深浅、透明度都不变（不淡入、不渐隐、不闪烁、不随位置变色）。
-    - 像传送带一样**往左滚动**：圆点在右边界进入、以该档恒定速度匀速往左移动、到左边界直接消失；档位越高滚得越快，但三档速度克制、不拉开离谱差距（300K 90px/s、600K 120px/s、1M 150px/s，每档 +30px/s，最快/最慢 1.67 倍）。所有点同速，间距恒定不会重叠。
-    - 换档时按新档密度与颜色重新铺点阵；切回 Auto 恢复原 Auto 绿色脉冲矩阵。
+- **6 行 × Ø3.1 圆点矩阵（v0.2.15）**：每个点是半径 `1.55px` 的实心圆，行距 `4.0px`、列距 `5.0px`，条带高度不变；未点亮空位透出淡灰底（`rgba(15,23,42,0.08)`），与弹窗背景自然融合。
+- **手动 300K / 600K / 1M（全轨均匀概率的滚动点阵带）**：整条轨道、6 行、每个网格的生成概率完全一致；每个网格要么有一颗圆点，要么为空透出淡灰底；旋钮右侧仍为灰色空槽（1M 满轨）。
+  - 密度按档位分级：**300K 30%**、**600K 50%**、**1M 70%**；
+  - 每档所有圆点固定用该档的深色（300K `#0b986e`、600K `#078eb0`、1M `#0932a5`），移动全程颜色、深浅、透明度都不变（不淡入、不渐隐、不闪烁、不随位置变色）。
+  - 像传送带一样**往左滚动**：圆点在右边界进入、以该档恒定速度匀速往左移动、到左边界直接消失；档位越高滚得越快，但三档速度克制、不拉开离谱差距（300K 90px/s、600K 120px/s、1M 150px/s，每档 +30px/s，最快/最慢 1.67 倍）。所有点同速，间距恒定不会重叠。
+  - **切档过渡（v0.2.14）**：切换档位时旧点阵带按旧密度/旧种子/旧速度交叉淡出，新带淡入，颜色与流速按 320ms smoothstep 同步缓动，位置连续不跳变；`prefers-reduced-motion` 下瞬时切换。
 - **档位落档撞击火星（v0.2.8 恢复，速度拉开、不成等速圈）**：
-  - 落档瞬间火星（Ø3.4 圆点）从**杠杆（旋钮本体）轮廓** 360° 等分槽位向外直线四散（g=0 无重力），不从弹窗/轨道外框冒；圆点像素位置不画火星（圆点永远在最前）；切回 Auto 立即清空。
+  - 落档瞬间火星（Ø3.4 圆点）从**杠杆（旋钮本体）轮廓** 360° 等分槽位向外直线四散（g=0 无重力），不从弹窗/轨道外框冒；圆点像素位置不画火星（圆点永远在最前）。
   - **速度绝对不一刀切**：每颗火星的速度由独立乱序槽位在区间里均匀铺开（同档最慢→最快约 4 倍：`300K` 13–52、`600K` 24–92、`1M` 35–130 px/s），寿命 = 距离 ÷ 速度（约 0.2–1.5s 不等）→ 同一时刻有的已经飞远、有的刚离开旋钮，散成一片而不是一个难看的空心等速圈。
   - 溅射距离仍按档位分级：`300K` 10–20px、`600K` 20–36px、`1M` 34–52px；数量 12 / 32 / 64 颗；按档位配色；吸附光环仍只是紧贴旋钮的短脉冲，不会外扩成一个边框。
-- 遵循系统 `prefers-reduced-motion`（减少动态效果）：开启后旋钮直接落位，关闭磁吸滑行、果冻回弹与磁吸波纹，并关闭 CSS 过渡与吸附光环。
+- 遵循系统 `prefers-reduced-motion`（减少动态效果）：开启后旋钮直接落位，关闭磁吸滑行、果冻回弹与磁吸波纹，并关闭 CSS 过渡、吸附光环与滚动带过渡。
 
 ### 6. 和“模型列表默认 400K”冲不冲突？
 
@@ -95,17 +68,17 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 - **模型列表里的 400K** 来自全局根配置 `~/.dsh/cordis.patch.yml` 给模型目录登记的 `contextWindow`（常见 `defaultContextWindow: 400000`）。它决定默认情况下的窗口与压缩基准。
 - **Context Gear 的 300K / 600K / 1M** 是**当前会话的临时覆盖值**：只在宿主准备模型请求（`prepareCall`）和解析模型信息（`resolveModelInfo`，含压缩摘要子调用）时，通过 `AsyncLocalStorage` 绑定当前会话 ID 临时替换 `contextWindow`。
 - 插件**从不写入**根 `cordis.patch.yml`；关闭“本会话临时窗口”开关、停用/卸载插件或重启 DSH，立即回到模型默认窗口。
-- **多会话互相独立**：会话 A 设 600K、会话 B 保持 300K（或各跑各的 Auto）可以同时成立，并发压缩子调用的窗口归因也不会串到别的会话（单测已覆盖并发 ALS 隔离）。
+- **多会话互相独立**：会话 A 设 600K、会话 B 保持 300K可以同时成立，并发压缩子调用的窗口归因也不会串到别的会话（单测已覆盖并发 ALS 隔离）。
 - **新会话草稿继承**：在“新会话”草稿页（还没发第一条消息）调好档位，首条消息发出并创建正式会话后会自动继承这套档位；下一张新草稿回到默认配置。
 - 三档按十进制计算：`300K = 300,000`，`600K = 600,000`，`1M = 1,000,000`。
 
-> 注意上游真实硬上限：模型目录写 `400K` 不一定是上游真实上限（有些模型接口实测支持更长上下文，也有接口严格卡在目录值）。手动选 600K / 1M 超过上游真实硬上限时 API 会报 context 错误，这是上游限制而不是按钮坏了；浮层对此有橙色提示，怕踩错就开 Auto。
+> 注意上游真实硬上限：模型目录写 `400K` 不一定是上游真实上限（有些模型接口实测支持更长上下文，也有接口严格卡在目录值）。手动选 600K / 1M 超过上游真实硬上限时 API 会报 context 错误，这是上游限制而不是按钮坏了；浮层对此有橙色提示，请手动选不高于模型默认窗口的档位。
 
 ---
 
 ## 与其他插件的适配与共存
 
-以下适配机制在 **DSH `0.4.0-rc.2`** 隔离环境与正式桌面环境验证（v0.2.14 未改动这套共存与互斥机制）：
+以下适配机制在 **DSH `0.4.0-rc.2`** 隔离环境与正式桌面环境验证（v0.2.15 未改动这套共存与互斥机制）：
 
 | 插件 / 场景 | 适配方式 |
 | --- | --- |
@@ -129,7 +102,7 @@ Auto 使用 DSH `tokenMeter` 测量**当前会话**真实上下文 token 用量�
 一条命令即可（`dsh` 会自动写入 `dependencies` 与 `dsh.profile.bundles`）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.14/dsh-context-gear-0.2.14.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.15/dsh-context-gear-0.2.15.tgz
 ```
 
 也可以先把上面的 `.tgz` 下载到本地固定目录，再执行 `dsh plugin --profile desktop add <本地.tgz路径>`。
@@ -144,21 +117,21 @@ dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
 
 ### 装完后的最后一步
 
-重启 DSH（桌面版注意：点窗口右上角 `X` 可能只是最小化到系统托盘，需在托盘图标右键退出后再打开）。重启后在输入框底栏思考强度按钮右边就能看到 **`Auto`** 按钮（默认开启 Auto 自动调节）。
+重启 DSH（桌面版注意：点窗口右上角 `X` 可能只是最小化到系统托盘，需在托盘图标右键退出后再打开）。重启后在输入框底栏思考强度按钮右边就能看到 **`300K` / `600K` / `1M`** 按钮（默认 `300K` 手动档）。
 
 ### English quick start (tested on DSH `0.4.0-rc.2`)
 
-Session-scoped context window switcher for DeepSeek Harness with three manual gears (`300K` / `600K` / `1M`) and a live-token `Auto` mode (measured via `tokenMeter`, with hysteresis thresholds, overflow safety caps that relax after 5 clean rounds, and one-click Auto reset). Never touches the model catalog's default window or your root `cordis.patch.yml`.
+Session-scoped context window switcher for DeepSeek Harness with three manual gears (`300K` / `600K` / `1M`). Auto mode has been removed in v0.2.15. Never touches the model catalog's default window or your root `cordis.patch.yml`.
 
 ```sh
 # Recommended: install prebuilt tarball from GitHub Release (no git or build scripts required)
-dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.14/dsh-context-gear-0.2.14.tgz
+dsh plugin --profile desktop add https://github.com/xubbllanan-lab/dsh-context-gear/releases/download/v0.2.15/dsh-context-gear-0.2.15.tgz
 
 # Or install from source (requires local git with direct access to github.com):
 # dsh plugin --profile desktop add github:xubbllanan-lab/dsh-context-gear
 ```
 
-Fully quit DSH from the system tray and start it again. A green `Auto` button appears next to the reasoning-effort button in the composer bar. Uninstall with `dsh plugin --profile desktop remove dsh-context-gear`, then restart.
+Fully quit DSH from the system tray and start it again. A `300K` button appears next to the reasoning-effort button in the composer bar. Uninstall with `dsh plugin --profile desktop remove dsh-context-gear`, then restart.
 
 ---
 
@@ -184,9 +157,8 @@ dsh plugin --profile desktop remove dsh-context-gear
   config:
     defaultGear: 300K        # 新会话初始档位: "300K" | "600K" | "1M"
     enabledByDefault: true   # 新会话是否默认开启“本会话临时窗口”
-    autoByDefault: true      # 新会话是否默认开启 Auto 自动调节
     completionRatio: 0.25    # maxTokens 占当前生效窗口的比例上限（只减不增，范围 0.05–0.6）
-    minimumWindow: 128000    # Auto 超窗降档在 300K 档内继续收缩的下限（tokens，范围 32768–262144）
+    minimumWindow: 128000    # 内部安全预算下限（tokens，范围 32768–262144；兼容保留）
 ```
 
 ## 开发与测试
@@ -195,17 +167,15 @@ dsh plugin --profile desktop remove dsh-context-gear
 npm test   # 等价于 node --test tests/*.test.mjs
 ```
 
-`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.14` 源码实测 **`tests/host.test.mjs` 23 项全部通过**，覆盖：
+`npm test` 只依赖 Node 内置测试运行器，不需要联网装依赖。当前 `v0.2.15` 源码实测 **`tests/manual.test.mjs` 9 项全部通过**，覆盖：
 
-- 档位解析与默认值、Auto / 手动窗口分离与有效窗口计算；
-- Auto 压力阈值策略（90K / 220K 升档、60K / 170K 滞回缓冲带，边界防抖动）；
-- 超窗阶梯 `1M → 600K → 300K → 240K → 192K → 150K → 128K` 与 `autoCeiling` 单调不回弹、连续 5 轮正常向上放宽（报错/中止清零计数）；
+- 档位解析与默认值、手动窗口与有效窗口计算、旧 `autoByDefault` 强制关闭；
 - `maxTokens` 输出预算拟合（只减不增并保留余量）；
-- 主动点 Auto 当场实测 token 落档（含 `120K → 600K` 用例、重按 Auto 清除已学安全上限），被动状态轮询不误清上限；
-- 原生窗口保护（262K 首轮、400K 中窗口、512K 切模型、`resolveModelInfo` 路径、`prepareCall`/`resolveModelInfo` 调用前仍为旧 catalog 的竞态）、超窗按实际生效窗口收紧且仅限 Auto、手动模式不被自动改档；`agent/pre-step` 计入本轮 claimed 用户消息、切换模型后状态优先当前 selection；
-- 多会话 `prepareCall` / `resolveModelInfo` ALS 隔离与并发压缩子调用归因、调用方 `configure` 组合、`stream` 参数兼容；
-- 卸载精确还原原型属性描述符并注销 HTTP 路由、HTTP 信任边界（跨站请求 / 伪造 Host / 外部 Origin 拦截）。
-
+- HTTP `set` 手动换档、`auto:true` 返回 400 且状态不变、只暴露 3 个手动预设；
+- 多会话 `prepareCall` / `resolveModelInfo` ALS 隔离与调用方 `configure` 组合；
+- 上游超窗不偷偷改手动档位；
+- 卸载精确还原原型属性描述符并注销 HTTP 路由；
+- 前端源码契约：6 行圆点、点半径 1.55、行距 4.0、无 Auto 控件。
 ## License
 
 [MIT](./LICENSE)

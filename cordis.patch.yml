@@ -4,9 +4,8 @@
 # Optional config keys below are read live and only seed new sessions:
 #   defaultGear: 300K        # "300K" | "600K" | "1M" (or 300000 / 600000 / 1000000)
 #   enabledByDefault: true   # new sessions start with per-session override on
-#   autoByDefault: true      # new sessions start with Auto pressure tuning on
 #   completionRatio: 0.25    # max share of the effective window reserved for output
-#   minimumWindow: 128000    # floor for Auto step-down below 300K (tokens)
+#   minimumWindow: 128000    # internal safety budget floor (tokens, kept for compatibility)
 - insert:
     - id: dsh-context-gear
       name: dsh-context-gear

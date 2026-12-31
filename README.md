@@ -1,5 +1,6 @@
 # Context Gear（`dsh-context-gear`）
 
+**当前版本：v0.2.16**（2026-12-31）——修复滑块拖动卡顿：拖拽时旋钮 1:1 连续跟随指针，松手后磁吸落档并触发杠杆轮廓火星；纯手动三档（无 Auto）与 6 行紧凑圆点保持不变。
 DeepSeek Harness（DSH）会话级上下文窗口调节插件：在输入框底栏提供 **`300K` / `600K` / `1M`** 三档手动窗口。**v0.2.15 起彻底移除 Auto**，只保留手动档，避免自动换档打穿提示词前缀缓存。
 
 - **只影响当前会话**：通过 `AsyncLocalStorage` 在 `prepareCall` 和 `resolveModelInfo`（含压缩摘要子调用）里按会话 ID 临时替换 `contextWindow`，**绝不写入根 `cordis.patch.yml`**，也不改模型列表默认窗口。
